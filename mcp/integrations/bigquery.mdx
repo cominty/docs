@@ -159,7 +159,7 @@ Example prompts:
 ## Limits
 
 - Queries run for three minutes at most. Longer ones are cancelled.
-- A result holds 3,000 rows at most.
+- A result holds 3 000 rows at most.
 - `execute_sql_readonly` allows reads only. It refuses data changes (DML),
   schema changes (DDL), Python user-defined functions, and Graph Query Language
   (GQL) queries.
@@ -186,5 +186,5 @@ thread to some connections. See
 | `redirect_uri_mismatch` | The redirect URI of the OAuth client is not exactly `https://mcp.cominty.com/v2/oauth/callback`. |
 | A permission error when the agent runs a query | The Google account is missing one of the three IAM roles, or lacks access to the dataset. |
 | `invalid_client` | The client ID or the secret in Cominty is wrong, or the client was deleted. Copy them again from Google. |
-| The answer stops at 3,000 rows, or a query is cancelled | These are limits of the BigQuery MCP server. Ask for aggregated results, or filter the query. |
+| The answer stops at 3 000 rows, or a query is cancelled | These are limits of the BigQuery MCP server. Ask for aggregated results, or filter the query. |
 | The connection stops working | The OAuth client was deleted or its secret was reset. Create a new one and update Cominty. |

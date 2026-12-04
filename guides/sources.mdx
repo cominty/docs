@@ -525,22 +525,28 @@ said.
 
 ### What the agent can do with an indexed file
 
-Indexing lets the agent **find** a file and **read its content**. Two limits
-apply today:
+Indexing lets the agent **find** a file and **read its content**. Spreadsheets
+are searchable too, with one limit that matters if you want to compute on them.
 
-- **Spreadsheets are not part of the search.** An Excel file (or another
-  spreadsheet) is registered in the source with a document id, but the lexical
-  and semantic search never returns its content. The agent can still list the
-  documents of a source, spreadsheets included, and open one by its document
-  id. It then reads the content extracted from the spreadsheet, as long as it is
-  not too large. For a large spreadsheet, or to work on its data, attach the
-  file to the chat instead, with the upload method of the
-  [Python SDK](/sdk/reference#client-chat) or the
-  [JavaScript SDK](/js-sdk/reference#client-chat).
+- **Spreadsheets are searchable by content.** Each sheet of an Excel file (or of
+  another spreadsheet) gets a written summary: what the sheet is for, its
+  structure, the figures and terms it holds. Both the lexical and the semantic
+  search run on those summaries. The agent finds the right spreadsheet from a
+  question, then loads the summary of the sheet in the next step. A workbook is
+  summarized sheet by sheet, up to 50 sheets. A sheet past that limit only gets
+  its header.
+- **A summary is a reading aid, not the data.** It is written from a preview of
+  the sheet and holds no calculation: it copies the figures as the sheet shows
+  them. The agent can tell you what a sheet contains. It cannot filter,
+  aggregate, or transform the rows and columns of an indexed file.
 - **The agent cannot download the raw file.** It reads the indexed content, but it
   cannot fetch the original file to transform it, for example to edit a
-  document or to compute on a spreadsheet. To get the original, download it
-  from your own code, as in [Read a citation](#read-a-citation).
+  document or to compute on a spreadsheet. This is a known limit. For a
+  calculation or a transformation, attach the file to the chat instead, with the
+  upload method of the [Python SDK](/sdk/reference#client-chat) or the
+  [JavaScript SDK](/js-sdk/reference#client-chat). The agent then has the file
+  in its sandbox. To get the original of an indexed file, download it from your
+  own code, as in [Read a citation](#read-a-citation).
 
 ## Next steps
 

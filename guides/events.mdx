@@ -1,0 +1,567 @@
+---
+title: "Stream events"
+description: "What an agent streams while it works: tool inputs and outputs, costs, duration, and truncation"
+---
+
+While an agent runs, its message streams **events**. They show what the agent is
+doing: each model call, each tool it calls with its arguments and its output,
+and what each step cost. At the end, the cost and the duration of the whole run
+are kept on the message, so you can read them again after the stream is gone.
+
+This page explains what each event holds, how to read a tool status, how costs
+add up, and what is cut before it reaches you. The calls that read events are
+the same on every surface.
+
+<Tabs>
+  <Tab title="Python SDK">
+    ```python
+    from cominty_sdk import events
+
+    run = await client.chat.start(agent_id=AGENT_ID, message="Research X and summarize.")
+    async for event in run:
+        if isinstance(event, events.ToolCall) and event.status == "running":
+            print("tool", event.data.name, event.data.arguments)
+    print(await run.text())
+    ```
+  </Tab>
+  <Tab title="JavaScript SDK">
+    ```ts
+    import { isKnownEvent } from '@cominty-ai/sdk'
+
+    const run = await client.chat.start({ agentId: AGENT_ID, message: 'Research X and summarize.' })
+    for await (const event of run) {
+        if (!isKnownEvent(event)) continue
+        if (event.name === 'tool_call' && event.status === 'running') {
+            console.log('tool', event.data.name, event.data.arguments)
+        }
+    }
+    console.log(await run.text())
+    ```
+  </Tab>
+  <Tab title="HTTP">
+    ```bash
+    curl -N "https://ds.cominty.com/chat/messages/$MESSAGE_ID/stream" \
+      -H "x-cominty-token: $COMINTY_API_KEY"
+    ```
+
+    The response is JSONL: one JSON object per line. The last line is the
+    assistant message.
+  </Tab>
+</Tabs>
+
+## The order of events
+
+An agent works in steps. In each step, it calls a model, then it may call tools.
+The run ends with the answer.
+
+<Frame caption="Match the start and end of each tool call by `correlation_id`. A successful run ends with the assistant message.">
+  <img
+    src="/images/events/events-timeline.png"
+    alt="One agent step shows a model call, an optional progress update, and zero or more tool calls. A tool's running event carries arguments. Its success or error event shares the correlation ID. A successful run ends with result, end_of_stream, and the assistant message."
+  />
+</Frame>
+
+Every event has the same envelope:
+
+| Field | Description |
+| ----- | ----------- |
+| `id` | The position in the stream. Send it back as `Last-Event-ID` to resume without replaying events. |
+| `correlation_id` | The same number on the `running` event and on the `success` or `error` event of one call. Use it to match them. |
+| `at` | The time of the event, in UTC. |
+| `name` | `llm`, `intermediary_update`, `tool_call`, `result`, and a few others. |
+| `status` | `running`, `success`, or `error`. |
+| `data` | The content of the event. |
+
+The events `waiting_for_start`, `setting_up_sandbox`, `uploading_file`,
+`execution_failed`, `cancelled`, and `end_of_stream` carry no cost or tool data.
+A client should ignore a name it does not know.
+
+## What each event holds
+
+### `llm`
+
+A model call. It streams twice.
+
+| Status | `data` |
+| ------ | ------ |
+| `running` | `description` (`Reasoning`), `model` (the display name) |
+| `success` | `description` (the reasoning text), `model`, `truncated`, and `cost` |
+
+`cost` is the cost of this one call: input, cache read, cache write, and output
+tokens, with the amounts. It is absent when the provider reported no usage.
+`failed: true` means the call could not be priced. The amounts are then `"0"`,
+and that is not a free call.
+
+```json
+{
+  "name": "llm",
+  "status": "success",
+  "data": {
+    "description": "I will write the file first.",
+    "model": "Claude Haiku 4.5",
+    "truncated": false,
+    "cost": {
+      "failed": false,
+      "input_tokens": 15455,
+      "cache_read_tokens": 0,
+      "cache_write_tokens": 15445,
+      "output_tokens": 282,
+      "input_cost": "0.01931625",
+      "output_cost": "0.00141",
+      "total": "0.02072625"
+    }
+  }
+}
+```
+
+### `intermediary_update`
+
+The text the model wrote before it called its tools. `data` has `message` and
+`truncated`.
+
+### `tool_call`
+
+A tool call streams twice, with the same `correlation_id`.
+
+| Status | `data` |
+| ------ | ------ |
+| `running` | `name`, `description`, `arguments`, `truncated`, and `meta_arguments` when something was cut |
+| `success` | `name`, `description`, `message` (the output), `truncated`, and `cost` for a paid tool |
+| `error` | `name`, `description`, `error`, and `cost` for a paid tool |
+
+- `description` is a short title of the call, written for the user.
+- `arguments` is a JSON object, only on `running`. It is not repeated on the
+  other events.
+- A paid tool (image, video, and music generation) carries a `cost` with a
+  `total` and a `breakdown`. A free tool never has one.
+
+```json
+{
+  "name": "tool_call",
+  "status": "running",
+  "data": {
+    "name": "execute",
+    "description": "Run the export script",
+    "arguments": {"command": "python export.py"},
+    "truncated": false
+  }
+}
+```
+
+### `result`
+
+Streamed once, at the end of a successful run. It holds the reply, the files,
+and the questions of the agent, plus `duration_ms` and the `cost` of the run. It
+is not stored with the other events. See [Read events afterwards](#read-events-afterwards).
+
+## A tool status is not a command status
+
+A `tool_call` has a `status`, and it is easy to read it wrong. The status says
+whether **the tool ran**. It does not say whether **the command succeeded**.
+
+<Frame caption="A command that fails is still a tool that ran. Only a tool that could not run is an error.">
+  <img
+    src="/images/events/tool-status.png"
+    alt="A command that exits with code 3 produces status success and command output in data.message. An unreachable sandbox can prevent the tool from running, producing status error and a generic message in data.error."
+  />
+</Frame>
+
+- **`success`** means the tool ran and returned an output. The output can be
+  good or bad. A shell command that exits with code `3`, or a Python script that
+  crashes, is a `success`. The error is in `message`, with the exit code.
+- **`error`** means the tool itself failed: something unexpected happened on the
+  Cominty side, and the tool could not give an output. For example, the sandbox
+  was not running. There is nothing to read, so `error` always holds the same
+  text, `Unexpected error while running the tool`.
+
+```json
+{
+  "name": "tool_call",
+  "status": "success",
+  "data": {
+    "name": "execute",
+    "description": "Run the export script",
+    "message": "export failed: missing config\n\n[Command failed with exit code 3]",
+    "truncated": false
+  }
+}
+```
+
+Show `message` for a `success`. For an `error`, show a generic failure.
+
+<Tabs>
+  <Tab title="Python SDK">
+    ```python
+    async for event in run:
+        if isinstance(event, events.ToolCall) and event.status == "success":
+            print(event.data.message)   # the output, even when it holds an error
+        elif isinstance(event, events.ToolCall) and event.status == "error":
+            print("The tool could not run")
+    ```
+  </Tab>
+  <Tab title="JavaScript SDK">
+    ```ts
+    for await (const event of run) {
+        if (!isKnownEvent(event) || event.name !== 'tool_call') continue
+        if (event.status === 'success') {
+            console.log(event.data.message) // the output, even when it holds an error
+        } else if (event.status === 'error') {
+            console.log('The tool could not run')
+        }
+    }
+    ```
+  </Tab>
+</Tabs>
+
+<Warning>
+  Before this change, the `message` of a `success` was `"<tool> run succeeded"`,
+  and the `error` held the exception text. Update any code that matches those
+  strings.
+</Warning>
+
+## Cost and duration
+
+Cost is reported at four levels.
+
+| Where | What it covers |
+| ----- | -------------- |
+| `llm` event, `data.cost` | One model call. |
+| `tool_call` event, `data.cost` | One call of a paid tool. |
+| `result` event, `data.cost`, and `data.duration_ms` | The whole run. |
+| The assistant message, `cost` and `duration_ms` | The whole run, kept on the thread. |
+
+The cost of a run has these fields:
+
+| Field | Description |
+| ----- | ----------- |
+| `input_tokens` | All input tokens, cache reads and writes included. |
+| `cache_read_tokens` | Input tokens read from the provider cache. |
+| `cache_write_tokens` | Input tokens written to the provider cache. |
+| `output_tokens` | Output tokens. |
+| `input_cost` | The input cost, with the cache rates applied. |
+| `output_cost` | The output cost. |
+| `extra_cost` | The sum of the paid tool costs. `null` or absent when no paid tool ran. |
+| `total` | **The amount to bill and to show:** input, output, and extras. |
+
+The rules to remember:
+
+- **Amounts are decimal strings** such as `"0.02721965"`. Parse them as decimals,
+  never as floats. The Python SDK gives `Decimal`. In JavaScript, keep strings or
+  use a decimal library.
+- **`cost.total` of the message is the figure to bill.** The costs on events are
+  for display. A sum of the per-call costs can be slightly lower than the total,
+  because some internal calls, such as the ones that write a thread title or a
+  readable tool description, emit no event.
+- **`cost` and `duration_ms` are `null`** on a message that is running, that
+  failed, or that was created before this feature. A failed run is not billed.
+- **A cancelled run is billed.** Its cost and duration are written when the run
+  stops, after the cancel call returns. Read the thread again a few seconds
+  later.
+- **`duration_ms` measures the agent run only.** It leaves out the wait for a
+  free slot and the sandbox setup.
+- **`cached_tokens` is deprecated.** It holds the value of `cache_read_tokens`.
+  Read `cache_read_tokens`.
+
+To show a running total while the run streams, add the cost of each `llm`
+success. When the run ends, replace it with the total of the message.
+
+<Tabs>
+  <Tab title="Python SDK">
+    ```python
+    from decimal import Decimal
+
+    running_total = Decimal(0)
+    run = await client.chat.start(agent_id=AGENT_ID, message="Research X and summarize.")
+    async for event in run:
+        if isinstance(event, events.LlmStep) and event.status == "success" and event.data.cost:
+            running_total += event.data.cost.total
+        elif isinstance(event, events.Result):
+            running_total = event.data.cost.total
+    reply = await run.result()
+    print(reply.cost.total, reply.duration_ms)
+    ```
+  </Tab>
+  <Tab title="JavaScript SDK">
+    ```ts
+    const run = await client.chat.start({ agentId: AGENT_ID, message: 'Research X and summarize.' })
+    for await (const event of run) {
+        if (!isKnownEvent(event)) continue
+        if (event.name === 'llm' && event.status === 'success' && event.data.cost) {
+            console.log('this call cost', event.data.cost.total) // a decimal string
+        }
+    }
+    const reply = await run.result()
+    console.log(reply.cost?.total, reply.duration_ms)
+    ```
+  </Tab>
+  <Tab title="HTTP">
+    The last line of the stream is the assistant message, with `duration_ms` and
+    `cost`. You can also read them later with `GET /chat/{thread_id}`.
+
+    ```json
+    {
+      "id": "c066c360-e478-4a04-b503-80ef8e0fbc26",
+      "role": "assistant",
+      "status": "success",
+      "duration_ms": 12729,
+      "cost": {
+        "input_tokens": 64110,
+        "cache_read_tokens": 47069,
+        "cache_write_tokens": 15979,
+        "input_cost": "0.02491625",
+        "output_tokens": 485,
+        "output_cost": "0.0023034",
+        "extra_cost": null,
+        "total": "0.02721965"
+      }
+    }
+    ```
+  </Tab>
+</Tabs>
+
+## What is cut before it reaches you
+
+A tool can take a very large argument or return a very large output. If every
+byte went into the stream, it would flood your frontend. So the **copy sent to
+you** is bounded, and a flag tells you when that happened. You always know
+whether you see the full content.
+
+<Info>
+  Stream limits only change the copy you receive. They do not change the tool
+  arguments or the output the agent gets. A separate mechanism can replace an
+  oversized tool output with a preview in the agent's context. See
+  [Large outputs are offloaded for the agent](#large-outputs-are-offloaded-for-the-agent).
+</Info>
+
+### The limits
+
+These are the current values. They are server defaults and may change. Do not
+hard-code them: rely on `truncated` and `meta_arguments`.
+
+| What | Limit | How it is cut |
+| ---- | ----- | ------------- |
+| `llm` `description` | 5 000 characters | Keeps the start, and ends with `...`. |
+| `intermediary_update` `message` | 5 000 characters | Keeps the start, and ends with `...`. |
+| Tool output (`message`) | 10 000 characters | Keeps the first 5 000 and the last 5 000, joined by `... [truncated N chars] ...`. `N` is the number of characters removed. |
+| One string in `arguments` | 200 characters | Cut, and ends with `...`. The `...` counts in the 200. |
+| Items in one object or list of `arguments` | 10 | Keeps the first 10. |
+| Nesting depth of `arguments` | 3 | The `arguments` object is level 1. A deeper container is replaced by a text. |
+| Total size of `arguments` and `meta_arguments` | 4 000 characters | Keeps items in order while they fit. |
+
+An image in a tool output appears as `[image]`.
+
+`truncated` is `true` when something was cut. It is always present on these
+events: `llm` `success`, `intermediary_update`, and `tool_call` `running` (the
+arguments) and `success` (the output). It is absent on `llm` `running`, and on
+`error` events. A message or an event written before this feature has no
+`truncated`. Read a missing one as `false`.
+
+### Read `meta_arguments`
+
+`arguments` is always a valid JSON object, even when it was cut. You can parse
+and display it. `meta_arguments` tells you where it was cut.
+
+It mirrors `arguments`, and only holds the nodes that were cut. A key that is
+absent was not cut. Each cut node holds a `_cmt_meta` object:
+
+| `_cmt_meta` field | Description |
+| ----------------- | ----------- |
+| `truncated` | Always `true`. |
+| `reason` | `max_string_len`, `max_breadth`, `max_size`, `max_depth`, or `cyclic_reference`. |
+| `type` | `string`, `dict`, or `list`. |
+| `original_len` | The original length: characters for a string, number of items for a container. |
+| `kept_len` | The length kept. For a string, it includes the `...`. |
+| `max_depth` | Only with `max_depth`: the depth limit. |
+| `original_type` | Only for a value that is not JSON, turned into text and then cut: its original type. |
+
+For a list, the keys of `meta_arguments` are the item indexes, as strings. A
+container that lost items has its `_cmt_meta` next to the metadata of its kept
+children. At the root, it sits next to the argument names.
+
+**A string that is too long** (`max_string_len`). `content` had 443 characters.
+200 were kept, with the `...`. `path` is complete, so it has no entry.
+
+```json
+{
+  "arguments": {
+    "path": "/home/cominty/e2e_stream.txt",
+    "content": "hello hello hello hello hello ... hello h..."
+  },
+  "truncated": true,
+  "meta_arguments": {
+    "content": {
+      "_cmt_meta": {
+        "truncated": true,
+        "reason": "max_string_len",
+        "type": "string",
+        "original_len": 443,
+        "kept_len": 200
+      }
+    }
+  }
+}
+```
+
+**Too many items** (`max_breadth`). A list of 15 paths keeps the first 10. The
+`_cmt_meta` is inside the `paths` node.
+
+```json
+{
+  "arguments": {"paths": ["a.txt", "b.txt", "c.txt", "d.txt", "e.txt", "f.txt", "g.txt", "h.txt", "i.txt", "j.txt"]},
+  "truncated": true,
+  "meta_arguments": {
+    "paths": {
+      "_cmt_meta": {
+        "truncated": true,
+        "reason": "max_breadth",
+        "type": "list",
+        "original_len": 15,
+        "kept_len": 10
+      }
+    }
+  }
+}
+```
+
+**Too deep** (`max_depth`). `options` is at level 4, so it becomes a text, and
+the metadata follows the same path.
+
+```json
+{
+  "arguments": {"config": {"database": {"options": "<truncated dict with 1 item(s)>"}}},
+  "truncated": true,
+  "meta_arguments": {
+    "config": {
+      "database": {
+        "options": {
+          "_cmt_meta": {
+            "truncated": true,
+            "reason": "max_depth",
+            "type": "dict",
+            "original_len": 1,
+            "max_depth": 3
+          }
+        }
+      }
+    }
+  }
+}
+```
+
+**Too large in total** (`max_size`). A call with 12 arguments that together
+exceed 4 000 characters keeps the first ones that fit, in order. The root of
+`meta_arguments` holds the entry, next to the names of the arguments.
+
+```json
+{
+  "arguments": {"a1": "x...", "a2": "x...", "a3": "x..."},
+  "truncated": true,
+  "meta_arguments": {
+    "_cmt_meta": {
+      "truncated": true,
+      "reason": "max_size",
+      "type": "dict",
+      "original_len": 12,
+      "kept_len": 3
+    }
+  }
+}
+```
+
+A container that points back to itself (`cyclic_reference`) is replaced by
+`<cyclic reference>`. It is very rare.
+
+To read an event, follow these steps:
+
+1. If `truncated` is `false`, the content is complete.
+2. If it is `true` on a `tool_call` `running`, read `meta_arguments`. The same
+   path leads to the value that was cut.
+3. If it is `true` on a `tool_call` `success`, the output was cut in the
+   middle. The marker `... [truncated N chars] ...` tells you how much.
+4. Tell your user that the view is partial. A client cannot ask for the full
+   content through the API.
+
+### Large outputs are offloaded for the agent
+
+A different mechanism protects the agent's context. By default, for a tool
+output above an estimated 20 000 tokens, Cominty saves the full output in a
+`response.md` file in the sandbox. The agent receives a **preview** of up to
+3 000 characters and the path to the file. It can read more from disk if needed.
+
+<Frame caption="The truncated flag tells you whether the stream cut its copy. It does not tell you whether the agent received a preview.">
+  <img
+    src="/images/events/truncation-two-copies.png"
+    alt="Stream truncation: the agent gets the full output, while the client gets its start and end with truncated true. Sandbox offload: the agent and client get a preview and file path, and the agent can read the full file. The flag is false if the stream does not shorten the preview."
+  />
+</Frame>
+
+The stream usually shows the same preview without cutting it again, so
+`truncated` can be `false` even when the agent saw only a preview. The preview
+text says where the rest was saved. Read the two signals separately:
+
+- `truncated` says that **Cominty cut the copy it sent to you**.
+- The text of a preview says that **the agent got a shortened output**, and
+  where the rest is.
+
+## Read events afterwards
+
+The events are kept with the message. `GET /chat/{thread_id}` returns every
+message with its `events`: the same payloads as the stream, with the same new
+fields, without `result`. The reply, the files, and the questions of the agent
+are on the message itself.
+
+<Tabs>
+  <Tab title="Python SDK">
+    ```python
+    thread = await client.threads.get(run.thread.id)
+    message = thread.messages[-1]
+    print(message.cost.total if message.cost else None, message.duration_ms)
+    for event in message.events or []:
+        print(event["name"], event["status"])
+    ```
+  </Tab>
+  <Tab title="JavaScript SDK">
+    ```ts
+    const thread = await client.threads.get(run.thread.id)
+    const message = thread.messages.at(-1)
+    console.log(message?.cost?.total, message?.duration_ms)
+    for (const event of message?.events ?? []) {
+        console.log(event['name'], event['status']) // the raw stored log, not typed events
+    }
+    ```
+  </Tab>
+  <Tab title="HTTP">
+    ```bash
+    curl "https://ds.cominty.com/chat/$THREAD_ID" -H "x-cominty-token: $COMINTY_API_KEY"
+    ```
+  </Tab>
+</Tabs>
+
+What you can build with it:
+
+- A live view of what the agent is doing: the tool, its input, its output.
+- A usage dashboard with the cost per customer, per answer, and per model call.
+- The response time of each answer, from `duration_ms`.
+
+<Note>
+  Think about what you show your end users. Events include tool arguments and
+  outputs, model names, and costs. Costs rarely help an end user, and arguments
+  can hold data you would rather not expose.
+</Note>
+
+## Next steps
+
+<CardGroup cols={2}>
+  <Card title="Python SDK reference" icon="python" href="/sdk/reference#streamed-events">
+    The event classes and the cost models.
+  </Card>
+  <Card title="JavaScript SDK reference" icon="js" href="/js-sdk/reference#streamed-events">
+    The event types and the cost models.
+  </Card>
+  <Card title="Limiting agent steps" icon="gauge" href="/guides/max-steps">
+    Cap the tool rounds of one message.
+  </Card>
+  <Card title="Structured answers" icon="braces" href="/guides/structured-output">
+    Get a JSON answer from an agent.
+  </Card>
+</CardGroup>

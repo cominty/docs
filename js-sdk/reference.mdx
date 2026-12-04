@@ -63,7 +63,7 @@ and resolution order.
 | `uploadFile` | `uploadFile(file, { filename?, mimetype?, signal? }?)` | `Promise<ConversationFile>` |
 | `downloadFile` | `downloadFile(fileId, { signal? }?)` | `Promise<Uint8Array>` (raw file content) |
 
-- `message` is at most 30,000 characters. `fileIds` holds at most 5 ids.
+- `message` is at most 30 000 characters. `fileIds` holds at most 5 ids.
 - `start` returns a `StartedChat`, a run whose `.thread` is always set.
   `threadCapabilities` is optional and only accepted here. Passing it to `send`
   throws [`InvalidParams`](#errors). `messageScope` is accepted by both. See
@@ -599,7 +599,20 @@ forward-compatible. Timestamps are ISO-8601 strings.
   `status: 'pending' | 'running' | 'success' | 'failed' | 'cancelled'` ·
   `events: Record<string, unknown>[] | null` (the raw stored log, not the typed
   stream events) · `structured_output: Record<string, unknown> | null` ·
-  `files: ConversationFile[]`
+  `files: ConversationFile[]` · `duration_ms: number | null` ·
+  `cost: MessageCost | null`
+</ResponseField>
+
+<ResponseField name="MessageCost" type="object">
+  The cost of a finished assistant message. `input_tokens` ·
+  `cache_read_tokens` · `cache_write_tokens` · `output_tokens` · `input_cost` ·
+  `output_cost` · `extra_cost` (paid tools, `null` when none ran) · `total`.
+  Amounts are decimal **strings**. `total` is the amount to bill.
+  `Message.cost` and `Message.duration_ms` are `null` on a message that is
+  running or failed, and on an older message created before costs were recorded.
+  A cancelled run gets them a
+  few seconds after the cancel call: read the thread again. See
+  [Stream events](/guides/events#cost-and-duration).
 </ResponseField>
 
 <ResponseField name="Question" type="object">
@@ -813,18 +826,34 @@ rather than comparing strings.
 | `WaitingForStartEvent` | `waiting_for_start` | - |
 | `SettingUpSandboxEvent` | `setting_up_sandbox` | - |
 | `UploadingFileEvent` | `uploading_file` | `filename` |
-| `LlmEvent` | `llm` | `description`, `model`, `error?` |
-| `IntermediaryUpdateEvent` | `intermediary_update` | `message` |
-| `ToolCallEvent` | `tool_call` | `name`, `description`, `message?`, `error?` |
-| `ResultEvent` | `result` | `reply`, `files`, `questions?`, `metadata?`, `cost` |
+| `LlmEvent` | `llm` | `description`, `model`, `error?`, `truncated?`, `cost?` (`LlmCallCost`, on `success`) |
+| `IntermediaryUpdateEvent` | `intermediary_update` | `message`, `truncated?` |
+| `ToolCallEvent` | `tool_call` | `name`, `description`, `truncated?`, `arguments?`, `meta_arguments?` (while `running`), `message?` (on `success`), `error?`, `cost?` (`ToolCallCost`, paid tools only) |
+| `ResultEvent` | `result` | `reply`, `files`, `questions?`, `metadata?`, `cost`, `duration_ms?` |
 | `UnknownEvent` | *(any new name)* | `data` (forward-compatible) |
+
+The stream shows what each tool received and returned, and what each step cost. For what each field means, the limits of the cut, and how to read
+`meta_arguments`, see [Stream events](/guides/events).
+
+- `truncated` is `true` when the server cut the copy it sent you. A missing value
+  means `false`.
+- `meta_arguments` describes each cut with a `_cmt_meta` object, typed as
+  `TruncationMeta`: `reason`, `type`, `original_len`, `kept_len`.
+- `ToolCallEvent.data.message` holds the tool output on `success`, even when it
+  is an error, such as a shell command that exits with a non-zero code.
+  `data.error` is always `"Unexpected error while running the tool"`. See
+  [A tool status is not a command status](/guides/events#a-tool-status-is-not-a-command-status).
+- `LlmCallCost`, `ToolCallCost` (with a `CostBreakdownItem[]` `breakdown`) and
+  `Cost` hold amounts as decimal strings.
 
 - The `result` event is not the end of the stream. More events can follow it.
   The stream ends when the final message arrives, which is when your `for await`
   loop exits.
-- `event.data.cost` holds `total`, `input_cost`, and `output_cost` as decimal
-  **strings**, plus token counts. Keep them as strings, or use a decimal
-  library: converting to `number` loses precision when you add them up.
+- `event.data.cost` of a `result` event holds `total`, `input_cost`,
+  `output_cost`, and `extra_cost` as decimal **strings**, plus the token counts,
+  including `cache_read_tokens` and `cache_write_tokens`. Keep them as strings,
+  or use a decimal library: converting to `number` loses precision when you add
+  them up. `cached_tokens` is deprecated: read `cache_read_tokens`.
 
 ## Errors
 

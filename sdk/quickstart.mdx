@@ -44,12 +44,20 @@ run = await client.chat.start(agent_id=AGENT_ID, message="Research X and summari
 async for event in run:
     if isinstance(event, events.ToolCall):
         print("tool", event.data.name, event.status)
+        if event.status == "running":
+            print("  input ", event.data.arguments)    # what the tool received
+        elif event.status == "success":
+            print("  output", event.data.message)      # what it returned
     elif isinstance(event, events.LlmStep):
         print("llm ", event.data.description)
     elif isinstance(event, events.Result):
         print("cost", event.data.cost.total)
 print(await run.text())
 ```
+
+The events carry the tool inputs and outputs, and a `truncated` flag when the
+server cuts what is too large. See
+[Stream events](/guides/events).
 
 ▶ [`examples/01_stream_events.py`](https://github.com/cominty/python-sdk/blob/main/examples/01_stream_events.py)
 
@@ -64,6 +72,27 @@ reply = await run.result()         # full Message (status, files, ...)
 ```
 
 ▶ [`examples/02_await_result.py`](https://github.com/cominty/python-sdk/blob/main/examples/02_await_result.py)
+
+## Read the cost of an answer
+
+The finished message keeps the cost and the duration of its run. Amounts are
+`Decimal`. `cost.total` is the amount to bill.
+
+```python
+run = await client.chat.start(agent_id=AGENT_ID, message="Give me one fun fact.")
+reply = await run.result()
+
+print(reply.duration_ms, "ms")
+if reply.cost:                                     # None on a running or failed message
+    print(reply.cost.total, reply.cost.output_tokens)
+
+thread = await client.threads.get(run.thread.id)   # read it again later
+print(thread.messages[-1].cost)
+```
+
+`cost` and `duration_ms` are `None` for a message that is running or failed, and
+for an older message created before costs were recorded. A cancelled run has them a few seconds after the cancel
+call: read the thread again. See [Stream events](/guides/events#cost-and-duration).
 
 ## Continue the conversation
 
