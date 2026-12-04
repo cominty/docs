@@ -1,0 +1,236 @@
+---
+title: "Structured answers"
+description: "Get a JSON answer from an agent by having it present a file, and check it"
+---
+
+Cominty does not offer a structured output on the final reply: you cannot send a
+schema that the reply must match. You can still get structured data, with a
+strategy that uses what the agent already does well. You ask it to **present a
+JSON file** as its answer, and you read the file.
+
+This is more flexible than a structured reply. The agent can search, read
+documents, and run code for as long as the task needs, then end with a file. You
+can also give it tools to check and correct that file before it presents it.
+
+<Note>
+  This is not the `structured_output` field of a message. That field only holds
+  the plan of the [Planner agent](/guides/agents#get-the-plan).
+</Note>
+
+## How it works
+
+1. You ask for the answer as a JSON file with a fixed name, such as `answer.json`.
+2. The agent does the work, writes the file in its sandbox, and **presents** it.
+3. The file is in the `files` of the reply. Your code downloads and parses it.
+
+<Frame caption="Read the text for a human-readable reply. Download answer.json from the file list for the data.">
+  <img
+    src="/images/structured-output/reply-file.png"
+    alt="Your message goes to the agent. Its reply has two parts: content says Review complete, and files lists the presented attachment answer.json."
+  />
+</Frame>
+
+## Ask for the file
+
+Describe the shape you want, and say that the file is the answer:
+
+```text
+Review the three attached contracts. Write your final answer as a JSON file named
+answer.json, with this shape:
+
+{"summary": "<2 sentences>", "risk": "low" | "medium" | "high", "clauses": ["..."]}
+
+Present that file. Do not repeat the JSON in your message.
+```
+
+## Read it from code
+
+<Tabs>
+  <Tab title="Python SDK">
+    ```python
+    import json
+
+    run = await client.chat.start(agent_id=AGENT_ID, message=PROMPT)
+    reply = await run.result()
+
+    answer_file = next((f for f in reply.files if f.name == "answer.json"), None)
+    if answer_file is None:
+        raise RuntimeError("The agent did not present answer.json")
+    answer = json.loads(await client.chat.download_file(answer_file.id))
+    ```
+  </Tab>
+  <Tab title="JavaScript SDK">
+    ```ts
+    const run = await client.chat.start({ agentId: AGENT_ID, message: PROMPT })
+    const reply = await run.result()
+
+    const answerFile = reply.files.find((file) => file.name === 'answer.json')
+    if (!answerFile) {
+        throw new Error('The agent did not present answer.json')
+    }
+    const bytes = await client.chat.downloadFile(answerFile.id)
+    const answer = JSON.parse(new TextDecoder().decode(bytes))
+    ```
+  </Tab>
+  <Tab title="HTTP">
+    ```bash
+    # 1. Read the thread. The last assistant message lists its files: find answer.json.
+    curl "https://ds.cominty.com/chat/$THREAD_ID" -H "x-cominty-token: $COMINTY_API_KEY"
+
+    # 2. The file endpoint returns a presigned URL, as a bare JSON string.
+    URL=$(curl -s "https://ds.cominty.com/chat/files/$FILE_ID" \
+      -H "x-cominty-token: $COMINTY_API_KEY" | tr -d '"')
+
+    # 3. Download from that URL. Do not send the API key there.
+    curl -s "$URL" -o answer.json
+    ```
+  </Tab>
+</Tabs>
+
+Read the reply to the end before you do anything else on the thread. See
+[One message at a time](/sdk/reference#one-message-at-a-time).
+
+## Make the JSON reliable
+
+For the contract review above, the agent can check its work before it presents
+the file. This check helps catch mistakes; it does not replace validation in
+your application.
+
+<Frame caption="If the validator reports an error, the agent can fix the JSON without repeating its research.">
+  <img src="/images/structured-output/structured-output-loop.png" alt="Four steps: investigate the contracts, write answer.json, check it with validate.py, then present the file. A failed check leads back to writing the JSON." />
+</Frame>
+
+- **Describe the shape in the prompt.** The simplest, and the weakest.
+- **Give the agent a validator.** A [skill](/guides/skills#a-skill-that-validates-a-json-answer)
+  can hold a schema and a Python script that checks the file. If the file is
+  invalid, the script prints the errors and the agent corrects itself before it
+  presents the file. Tell the agent in your message to use the skill.
+- **Have a script write the JSON.** A skill can hold a script whose parameters
+  are the fields of the answer. The agent calls it with the values, and the
+  script builds the file and refuses a wrong value. The agent never writes the
+  JSON by hand.
+
+Because the agent works in a loop, it can do more than validate. It can
+correct itself from what it saw, review its own answer, or ask a sub-agent to
+review it, before it presents the file. A structured reply could not do that.
+
+## Validate in your code and retry
+
+The agent can skip a validation step, or write the file by hand. So always
+validate in your code. When the file is invalid, send the errors in a follow-up
+message on the same thread, and cap the number of attempts.
+
+<Tabs>
+  <Tab title="Python SDK">
+    ```python
+    import json
+
+    def read_answer(file_bytes):
+        try:
+            answer = json.loads(file_bytes)
+        except ValueError:
+            return None, ["the file is not valid JSON"]
+        errors = []
+        if not isinstance(answer.get("summary"), str):
+            errors.append("summary must be a string")
+        if answer.get("risk") not in ("low", "medium", "high"):
+            errors.append("risk must be low, medium or high")
+        return answer, errors
+
+    MAX_ATTEMPTS = 3
+    run = await client.chat.start(agent_id=AGENT_ID, message=PROMPT)
+    thread_id = run.thread.id
+
+    answer, errors = None, ["answer.json was not presented"]
+    for attempt in range(MAX_ATTEMPTS):
+        reply = await run.result()
+        answer_file = next((f for f in reply.files if f.name == "answer.json"), None)
+        if answer_file is not None:
+            answer, errors = read_answer(await client.chat.download_file(answer_file.id))
+        if not errors or attempt == MAX_ATTEMPTS - 1:
+            break
+        run = await client.chat.send(
+            thread_id,
+            agent_id=AGENT_ID,
+            message="Fix answer.json and present it again. Problems: " + "; ".join(errors),
+        )
+
+    if errors:
+        raise RuntimeError(f"No valid answer after {MAX_ATTEMPTS} attempts: {errors}")
+    ```
+  </Tab>
+  <Tab title="JavaScript SDK">
+    ```ts
+    function readAnswer(bytes: Uint8Array) {
+        let answer: any
+        try {
+            answer = JSON.parse(new TextDecoder().decode(bytes))
+        } catch {
+            return { answer: null, errors: ['the file is not valid JSON'] }
+        }
+        const errors: string[] = []
+        if (typeof answer.summary !== 'string') {
+            errors.push('summary must be a string')
+        }
+        if (!['low', 'medium', 'high'].includes(answer.risk)) {
+            errors.push('risk must be low, medium or high')
+        }
+        return { answer, errors }
+    }
+
+    const MAX_ATTEMPTS = 3
+    let run = await client.chat.start({ agentId: AGENT_ID, message: PROMPT })
+    const threadId = run.thread.id
+
+    let answer: any = null
+    let errors = ['answer.json was not presented']
+    for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
+        const reply = await run.result()
+        const answerFile = reply.files.find((file) => file.name === 'answer.json')
+        if (answerFile) {
+            ;({ answer, errors } = readAnswer(await client.chat.downloadFile(answerFile.id)))
+        }
+        if (errors.length === 0 || attempt === MAX_ATTEMPTS - 1) {
+            break
+        }
+        run = await client.chat.send(threadId, {
+            agentId: AGENT_ID,
+            message: `Fix answer.json and present it again. Problems: ${errors.join('; ')}`,
+        })
+    }
+
+    if (errors.length > 0) {
+        throw new Error(`No valid answer after ${MAX_ATTEMPTS} attempts: ${errors}`)
+    }
+    ```
+  </Tab>
+  <Tab title="HTTP">
+    Run the same loop with `POST /chat/{thread_id}` for the follow-up message.
+    Read each reply to the end with `GET /chat/messages/{message_id}/stream`
+    before you send the next one. See
+    [One message at a time](/api-reference#one-message-at-a-time).
+  </Tab>
+</Tabs>
+
+## Limits
+
+- **The file is not guaranteed.** The agent can end its turn without presenting
+  `answer.json`. A reply without the file is a normal reply. Handle it.
+- **The content is not guaranteed.** A validator makes an invalid file unlikely,
+  not impossible. The agent can bypass a script, or write the JSON itself. Your
+  own validation is the only guarantee.
+- **Cap the retries.** Each follow-up is a full agent run and costs money.
+  Stop after a few attempts.
+- **Match the file by name.** The name is chosen by the agent. Ask for an exact
+  name, and treat other names as a missing answer.
+
+## Next steps
+
+<CardGroup cols={2}>
+  <Card title="Skills" icon="sparkles" href="/guides/skills">
+    Give the agent a schema and a validator.
+  </Card>
+  <Card title="Stream events" icon="activity" href="/guides/events">
+    Follow the agent while it works, and read its cost.
+  </Card>
+</CardGroup>

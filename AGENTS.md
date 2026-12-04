@@ -16,7 +16,9 @@ Configuration lives in `docs.json`.
 - Use sentence case for headings
 - Bold for UI elements: Click **Settings**
 - Code formatting for file names, commands, paths, and code references
+- Group thousands with spaces, not commas, in prose, tables, and figures: `10 000 characters`, not `10,000 characters`. Use non-breaking spaces in prose and tables. Keep numeric literals and data examples in their original syntax.
 - Never use an em dash (`—`, U+2014). Use a period, a colon, parentheses, or a comma.
+- Describe the latest SDK version only. No "since 1.3.0", "(SDK 0.5.0)", or "needs version X" in descriptions: the overview pages link to each SDK's changelog for version history. Migration guides (`guides/capabilities-troubleshooting`) are the exception.
 
 Bad:
 
@@ -120,7 +122,8 @@ If `KEEP_PATHS` changes, update this list to match.
 Each concept has one home. Do not duplicate it across tabs.
 
 - **Guides** (`index`, `quickstart`, `guides/*`): concepts that apply to both
- the SDK and the API (capabilities, memory namespaces, `max_steps`, and the
+ the SDK and the API (capabilities, memory namespaces, `max_steps`, vaults, the
+ **Runs and results** group: stream events and structured answers, and the
  **Build with code** group: custom agents, skills, sources). This is the single
   source of truth for behavior. Show every surface with `<Tabs>`, in this
   order: `Python SDK`, `JavaScript SDK`, `HTTP`. Keep the tab titles exactly
@@ -366,6 +369,101 @@ production (the draft guides were wrong on some of them):
 - `GET /mcp/manifest` returns every server. The SDK filters on `is_enabled`
   (`enabled=True` by default).
 
+## Vaults (`guides/vaults`)
+
+Interface only: the SDKs and the API have no vault client, and the page does not
+document `/vaults` or `vault_id`. Facts from the ENG-863 interface doc:
+
+- A vault is a named group of secrets, attached to an agent, a routine, or one
+  conversation in the interface. The sandbox holds one environment variable per
+  secret, with an opaque placeholder. Do not name the sandbox provider, the
+  placeholder prefix, or ticket numbers in the docs.
+- A proxy replaces the placeholder in **HTTPS request headers** only, and only
+  for the hosts of the secret. Not in a body, a query string, plain HTTP, a
+  signature (SigV4, JWT), SSH, a database protocol, or after a helper encodes it
+  (`curl --user`). For Basic auth, the value is the base64 of `user:password`.
+  The proxy also rewrites the real value back to the placeholder in responses.
+- The key message of the page, stated in bold near the top (`<Check>`) and in
+  **Why a secret cannot leak to the model**: the agent and the model never see a
+  secret value, so it cannot leak to the LLM. Keep that emphasis.
+- A secret has a name (the environment variable), an encrypted value, allowed
+  hosts, and a placeholder that Cominty generates and never shows the user. The
+  sandbox gets `NAME=<placeholder>`. The proxy finds the placeholder in a
+  header, looks up its secret in the vault, checks the host, then substitutes.
+- No host means any host: always warn about it. A host without a wildcard
+  matches that exact host only. `*.github.com` matches `github.com` and every
+  subdomain. For a call to `api.github.com`, `github.com` and
+  `v2.api.github.com` do not match, and `github` is refused (two labels minimum).
+- Limits: 10 secrets per vault, 10 vaults per organization and per surface
+  (private vaults of every member count), 20 hosts per secret, a value of 1 to
+  8 192 characters, a name up to 128 characters matching `^[A-Z_][A-Z0-9_]*$`.
+  A value is never returned and a name never changes. No audit trail, no
+  automatic rotation.
+- Private vaults exist on the portal only. On the platform, every vault is shared
+  and every member manages it. A shared agent needs a shared vault. Planner
+  cannot use a vault.
+- Delays: next message for most changes, about 15 seconds for a rotation or a
+  revocation. The first secrets of a thread restart its sandbox once.
+- A request to a host that is not allowed is blocked by the proxy with
+  `502 could not reach upstream host` (confirmed by the maintainer). The page
+  shows it in its own figure, `images/vaults/vault-blocked.png`.
+- SSH and OAuth refresh (the form body carries `client_id`, `client_secret` and
+  `refresh_token`, and a Google access token lasts one hour) are covered in the
+  ✅ / ❌ table of **Where the placeholder is replaced**. There is no separate
+  "Known limitations" section. The page compares vaults and MCP: MCP first,
+  otherwise a vault with a skill.
+- No screenshot of the vault screens yet. Add them (in `images/vaults/`) when the
+  maintainer provides them.
+
+## Stream events (`guides/events`)
+
+From the ENG-1154 interface doc and the worker (`middlewares/streaming`,
+`tool_response_eviction`):
+
+- A `tool_call` is `success` when the tool ran, even if the output is an error
+  (a shell exit code 3, a crashing script). It is `error` only when the tool
+  raised (sandbox down, harness failure), and `error` is then always
+  `Unexpected error while running the tool`.
+- `cost.total` of the message is the amount to bill. Per-call costs are for
+  display and can sum to a little less (thread titles and tool descriptions emit
+  no event). Amounts are decimal strings. A cancelled run is billed. A failed run
+  is not. `cached_tokens` is deprecated.
+- The cut only applies to the copy sent to the client. The agent gets everything.
+  Current limits (server defaults, may change): 5 000 characters for `llm`
+  `description` and `intermediary_update` `message`; 10 000 characters for a tool
+  output (first 5 000, last 5 000, joined by `... [truncated N chars] ...`);
+  arguments: 200 characters per string, 10 items, depth 3, 4 000 characters in
+  total. `meta_arguments` carries `_cmt_meta` (`reason`, `type`, `original_len`,
+  `kept_len`, `max_depth`, `original_type`). `original_type` only appears when a
+  non-JSON value is also cut.
+- Separate mechanism: a tool output above 20 000 tokens is written to
+  `/home/cominty/tool_responses/<id>/response.md` in the sandbox. The agent gets
+  a 3 000-character preview and the path. The stream shows that same preview with
+  `truncated: false`.
+- `result` is not stored in `messages[].events`.
+- SDK support: Python 1.3.0 and JavaScript 0.5.0 (the JS release is types only):
+  `Message.cost` / `duration_ms`, the new event fields, `LlmCallCost`,
+  `ToolCallCost`, `CostBreakdownItem`, `TruncationMeta` (JS).
+
+## Structured answers (`guides/structured-output`) and skills
+
+There is no structured output on the final reply. The documented strategy is to
+have the agent present a JSON file (`present_file`), then download and validate
+it. Nothing guarantees the file is presented or valid: always validate in the
+client and cap the retries. The `guides/skills` page now opens with the concept
+(folder, `SKILL.md`, references, scripts, progressive disclosure: the system
+prompt lists the name and description, the agent loads the skill then reads
+`SKILL.md`), and keeps the API upload sections and their anchors below.
+
+## Excel in indexed sources (`guides/sources`)
+
+Spreadsheets are indexed: each sheet gets an LLM summary (at most 50 sheets per
+workbook, the rest only get a header), and both the lexical and the semantic
+search run on those summaries. The summary is written from a preview and holds no
+calculation. The agent cannot download the raw file, so it cannot compute or
+transform the rows. This is a known limit. To compute, attach the file to the
+chat.
+
 ## One message at a time
 
 A thread processes one message at a time. A message stays `pending` until its
@@ -403,12 +501,27 @@ Follow [Mintlify's image guide](https://www.mintlify.com/docs/create/image-embed
   2000 px, an LFS rule in `.gitattributes`, and an LFS pointer file. It runs as
   a pre-commit hook and in CI.
 
-Two validated illustrations are in `images/capabilities/` (activation modes and
-find your source id, each with a `-light` and a `-dark` file). The other pages
-use mermaid diagrams and real screenshots (`images/mcp/`), with no placeholder
-comment. A candidate illustration brief lives in
+Two illustrations are in `images/capabilities/` (activation modes and find your
+source id, each with a `-light` and a `-dark` file). The guides on vaults, skills,
+structured answers and events use figures drawn with the Cominty design system
+skill (`images/vaults/`, `images/skills/`, `images/structured-output/`,
+`images/events/`). Those have a **light version only**: the design system defines
+no dark variant, so the figure shows as a framed card in both themes. Use one
+`<img>` with a descriptive alt text inside a `<Frame caption=...>`. The other
+pages use mermaid diagrams and real screenshots (`images/mcp/`), with no
+placeholder comment. A candidate illustration brief lives in
 `draft/illustrations-brief.md`, which is not published. Do not add an image
 before its quality is validated.
+
+The sources of the design system figures are in
+`.personal/illustrations/docs-guides/` (ignored by git): `figures.py` draws every
+figure, and `run.sh` builds them in an ephemeral `uv` environment (Python 3.12,
+`playwright==1.48.0` to match the installed Chromium). Copy the PNG files from
+its `figures/` folder into `images/` after a rebuild, then run
+`python scripts/check_images.py`. A figure taller than 1 000 units is too tall
+at the default 2x scale: rebuild it with `build.py . --only <name> --scale 1.85`
+(as for `05-skill-progressive-disclosure`) instead of resizing the PNG, which
+makes the file heavier.
 
 ## Public-repo hygiene (open items: confirm with maintainer)
 

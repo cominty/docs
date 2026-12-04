@@ -3,14 +3,10 @@ title: "JavaScript SDK"
 description: "Fully-typed TypeScript and JavaScript client for the Cominty chat API, with zero dependencies"
 ---
 
-The Cominty JavaScript SDK wraps the chat API: start a conversation with an
-agent, stream its progress, continue the thread, manage threads, cancel or export
-a message, upload and download files, and store memory files an agent can read
-back later. It also configures what an admin configures in the console: list MCP
-integrations, create agents, upload skills, and index files as a source. Chat
-and threads are scoped to a single end user (`userId`) that you set once on the
-client. Memory files are scoped to a namespace you choose, shared by the API key.
-See [Memory namespaces](/guides/memory-namespaces).
+The Cominty JavaScript SDK wraps the Cominty API. Chat with an agent and follow
+its work, manage threads, files, and memory, and configure agents, skills,
+sources, and MCP integrations. Chat and threads belong to one end user
+(`userId`), set once on the client.
 
 It is written in TypeScript and works from plain JavaScript too. It tracks the
 same API as the [Python SDK](/sdk/overview).
@@ -20,7 +16,7 @@ same API as the [Python SDK](/sdk/overview).
     Task-by-task examples, most with a runnable script on GitHub.
   </Card>
   <Card title="Guides" icon="compass" href="/guides/capabilities">
-    Concepts behind capabilities, memory namespaces, and tool-round caps.
+    Concepts behind capabilities, vaults, stream events, and memory namespaces.
   </Card>
   <Card title="Use cases" icon="lightbulb" href="/guides/capabilities-use-cases">
     Recipes that show what a capability changes.
@@ -48,9 +44,8 @@ same API as the [Python SDK](/sdk/overview).
 npm install @cominty-ai/sdk     # or: pnpm add, yarn add, bun add
 ```
 
-The resources for MCP, agents, skills, sources, and documents need version
-`0.4.0` or later. Capabilities, cancel, export, and file uploads need `0.3.0` or
-later.
+These pages document the latest version. For what changed between versions,
+see the [changelog](https://github.com/cominty/js-sdk/blob/main/CHANGELOG.md).
 
 The package is ESM only. From CommonJS, `require('@cominty-ai/sdk')` works on
 Node 22.12 and later. On an older Node, use `await import('@cominty-ai/sdk')`.
@@ -130,7 +125,7 @@ The same code runs as TypeScript. Every argument and every response is typed.
     a namespace you choose. See [Memory namespaces](/guides/memory-namespaces) and
     [Resources](/js-sdk/reference#resources).
 
-    Five more resources configure the organization (SDK 0.4.0):
+    Five more resources configure the organization:
     `client.mcp` lists MCP integrations, `client.agents` manages custom agents
     and their models, `client.skills` manages skills, `client.sources` turns
     files into an indexed source, and `client.documents` resolves a cited
@@ -147,7 +142,9 @@ The same code runs as TypeScript. Every argument and every response is typed.
     `chat.start` and `chat.send` return a **run**: the assistant's reply as it
     is being produced. Iterate it with `for await` for live progress events, or
     just `await run.text()` for the final answer. A run's stream is single-use.
-    See [The run handle](/js-sdk/reference#the-run-handle).
+    See [The run handle](/js-sdk/reference#the-run-handle). The events show each
+    tool's arguments and output and what each step cost, and the finished message
+    keeps the run's `cost` and `duration_ms`. See [Stream events](/guides/events).
   </Accordion>
   <Accordion title="Capabilities: what the agent can use" icon="wrench">
     Web search, document search, MCP connections, skills, media generation, and

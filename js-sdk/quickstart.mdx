@@ -46,6 +46,11 @@ for await (const event of run) {
     if (!isKnownEvent(event)) continue // an event type this SDK version does not know
     if (event.name === 'tool_call') {
         console.log('tool', event.data.name, event.status)
+        if (event.status === 'running') {
+            console.log('  input ', event.data.arguments) // what the tool received
+        } else if (event.status === 'success') {
+            console.log('  output', event.data.message) // what it returned
+        }
     } else if (event.name === 'llm') {
         console.log('llm ', event.data.description)
     } else if (event.name === 'result') {
@@ -57,7 +62,9 @@ console.log(await run.text())
 
 `isKnownEvent` narrows the type, so `event.data` is fully typed in each branch.
 This is progress streaming, not token streaming: the reply arrives whole, in the
-`result` event and in the final message.
+`result` event and in the final message. The events carry the tool inputs and
+outputs, and a `truncated` flag when the server cuts what is too large. See
+[Stream events](/guides/events).
 
 ▶ [`examples/01-stream-events.ts`](https://github.com/cominty/js-sdk/blob/main/examples/01-stream-events.ts)
 
@@ -72,6 +79,28 @@ const reply = await run.result() // full Message (status, files, ...), cached
 ```
 
 ▶ [`examples/02-await-result.ts`](https://github.com/cominty/js-sdk/blob/main/examples/02-await-result.ts)
+
+## Read the cost of an answer
+
+The finished message keeps the cost and the duration of its run. Amounts are
+decimal strings. `cost.total` is the amount to bill.
+
+```ts
+const run = await client.chat.start({ agentId: AGENT_ID, message: 'Give me one fun fact.' })
+const reply = await run.result()
+
+console.log(reply.duration_ms, 'ms')
+if (reply.cost) { // null on a running or failed message
+    console.log(reply.cost.total, reply.cost.output_tokens)
+}
+
+const thread = await client.threads.get(run.thread.id) // read it again later
+console.log(thread.messages.at(-1)?.cost)
+```
+
+`cost` and `duration_ms` are `null` for a message that is running or failed, and
+for an older message created before costs were recorded. A cancelled run has them a few seconds after the cancel
+call: read the thread again. See [Stream events](/guides/events#cost-and-duration).
 
 ## Continue the conversation
 

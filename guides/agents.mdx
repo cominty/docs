@@ -79,7 +79,9 @@ Some features are not capabilities. You cannot turn them off.
 
 - **A sandbox.** Each thread gets a Linux environment. The agent can run code
   there, read the files you attach with `file_ids`, and create files. The files
-  it shares with you come back in the reply's `files`.
+  it shares with you come back in the reply's `files`. To give the agent a
+  credential for that sandbox without showing it the secret, use a
+  [vault](/guides/vaults).
 - **Clarifying questions.** When a request is unclear, the agent can end its
   turn with questions instead of an answer. To answer them, see the
   [Python SDK](/sdk/quickstart#answer-questions-from-the-agent) or the

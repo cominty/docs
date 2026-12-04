@@ -414,6 +414,33 @@ curl -G "https://ds.cominty.com/documents" \
   --data-urlencode "id=2292#8058"
 ```
 
+## Stream events
+
+`GET /chat/messages/{message_id}/stream` returns JSONL: one JSON object per
+line. Each line is an event. The last line is the assistant message, with its
+`duration_ms` and `cost`. What each event holds, the cost fields, and the limits
+of the cut are in [Stream events](/guides/events). The points that are specific to
+the endpoints:
+
+- **Resume** a broken connection with the `Last-Event-ID` header set to the `id`
+  of the last event you received. For a message that is not running, the
+  endpoint returns the message once.
+- **`result` is not stored.** `GET /chat/{thread_id}` returns `messages[].events`
+  with the same payloads as the stream, without `result`. The reply, the files,
+  and the questions are on the message.
+- **`duration_ms` and `cost`** are on every assistant message returned by
+  `GET /chat/{thread_id}`, `POST /chat/{thread_id}`, and
+  `POST /chat/messages/{message_id}/cancel`. They are `null` for a message that
+  is running or failed, and for an older one. A cancelled run gets them after
+  the cancel call returns: read the thread again a few seconds later.
+- **Amounts are decimal strings** such as `"0.02721965"`.
+- **A `tool_call` is `success` when the tool ran,** even if its output holds an
+  error. It is `error` only when the tool could not run, and then `error` is
+  always `Unexpected error while running the tool`.
+- **Large texts are cut in the copy you receive,** and `truncated` says so. The
+  limits are server defaults and may change. Do not hard-code them.
+- **A thread or a message of another user or organization returns 404.**
+
 ## Tool round cap
 
 `POST /chat` and `POST /chat/{thread_id}` accept `options.max_steps`: an

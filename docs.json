@@ -50,10 +50,18 @@
             ]
           },
           {
+            "group": "Runs and results",
+            "pages": [
+              "guides/events",
+              "guides/structured-output"
+            ]
+          },
+          {
             "group": "Concepts",
             "pages": [
               "guides/memory-namespaces",
               "guides/max-steps",
+              "guides/vaults",
               "guides/static-ip"
             ]
           }

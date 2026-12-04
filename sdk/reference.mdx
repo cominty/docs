@@ -24,9 +24,10 @@ AsyncCominty(
   never take `user_id`.
 - Use it as an async context manager (`async with`) or call `await client.close()`.
 - Properties: `client.user_id`, `client.base_url`.
-- Sub-resources: `client.chat`, `client.threads`, `client.memory`, and, since
-  1.2.0, `client.mcp`, `client.agents`, `client.skills`, `client.sources`,
-  `client.documents`. The last five do not take `user_id` either.
+- Sub-resources: `client.chat`, `client.threads`, `client.memory`,
+  `client.mcp`, `client.agents`, `client.skills`, `client.sources`, and
+  `client.documents`. The last five do not take `user_id` either. The SDK has no
+vault client: you manage [vaults](/guides/vaults) in the interface.
 
 See [Configuration](/sdk/overview#configuration) for the full settings table and
 resolution order.
@@ -500,7 +501,18 @@ unknown fields, so they are forward-compatible.
   `content: str` · `questions: list[Question] | None` · `live: bool` ·
   `status: MessageStatus` (`pending` | `running` | `success` | `failed` |
   `cancelled`) · `events: list[dict] | None` · `structured_output: dict | None` ·
-  `files: list[ConversationFile]`
+  `files: list[ConversationFile]` · `duration_ms: int | None` ·
+  `cost: MessageCost | None`
+</ResponseField>
+
+<ResponseField name="MessageCost" type="object">
+  The cost of a finished assistant message. `input_tokens` ·
+  `cache_read_tokens` · `cache_write_tokens` · `output_tokens` · `input_cost` ·
+  `output_cost` · `extra_cost` (paid tools, `None` when none ran) · `total`,
+  all amounts as `Decimal`. `total` is the amount to bill. `Message.cost` and
+  `Message.duration_ms` are `None` on a message that is running or failed, and on
+  an older message created before costs were recorded. A cancelled run gets them a few seconds after the
+  cancel call: read the thread again. See [Stream events](/guides/events#cost-and-duration).
 </ResponseField>
 
 <ResponseField name="Question" type="object">
@@ -617,7 +629,7 @@ unknown fields, so they are forward-compatible.
 ## Capabilities
 
 Capabilities replace `disabled_tools`, `source_ids`, `document_ids`, and
-`memory_namespace`, which SDK 1.0.0 removes. Concepts and recipes:
+`memory_namespace`, which no longer exist. Concepts and recipes:
 [Capabilities](/guides/capabilities) and
 [Use cases](/guides/capabilities-use-cases). To move old code, see
 [Migrate from SDK 0.5.0](/guides/capabilities-troubleshooting#migrate-from-sdk-0-5-0).
@@ -729,14 +741,39 @@ Every event has `id: str`, `correlation_id: int`, `at: datetime`,
 | `WaitingForStart` | `waiting_for_start` | - |
 | `SettingUpSandbox` | `setting_up_sandbox` | - |
 | `UploadingFile` | `uploading_file` | `filename` |
-| `LlmStep` | `llm` | `description`, `model` |
-| `IntermediaryUpdate` | `intermediary_update` | `message` |
-| `ToolCall` | `tool_call` | `name`, `description`, `message?`, `error?` |
-| `Result` | `result` | `reply`, `files`, `questions?`, `metadata?`, `cost` |
+| `LlmStep` | `llm` | `description`, `model`, `truncated`, `cost?` (`LlmCallCost`, on `success`) |
+| `IntermediaryUpdate` | `intermediary_update` | `message`, `truncated` |
+| `ToolCall` | `tool_call` | `name`, `description`, `arguments?`, `truncated`, `meta_arguments?` (while `running`), `message?` (on `success`), `error?` (on `error`), `cost?` (`ToolCallCost`, paid tools only) |
+| `Result` | `result` | `reply`, `files`, `questions?`, `metadata?`, `cost`, `duration_ms?` |
 | `UnknownEvent` | *(any new name)* | `data: dict | None` (forward-compatible) |
 
-`Result.data.cost` is a `Cost`: `failed`, `input_tokens`, `cached_tokens`,
-`output_tokens`, `input_cost`, `output_cost`, `total` (all `Decimal`).
+The stream shows what each tool received and returned, and what each step cost. For what each field means, the limits of the cut, and how to read
+`meta_arguments`, see [Stream events](/guides/events).
+
+- `truncated` is `True` when the server cut the copy it sent you: `description` or
+  `message` of an `llm` or an `intermediary_update`, `arguments` of a running
+  `tool_call`, or `message` of a successful one. A missing value is `False`.
+- `ToolCall.data.arguments` and `meta_arguments` are plain `dict`s. The server
+  bounds them: see the limits in [Stream events](/guides/events#the-limits).
+- `ToolCall.data.message` holds the tool output on `success`, even when that
+  output is an error, such as a shell command that exits with a non-zero code.
+  `ToolCall.data.error` is always `"Unexpected error while running the tool"`.
+  See [A tool status is not a command status](/guides/events#a-tool-status-is-not-a-command-status).
+
+`Result.data.cost` is a `Cost`: `failed`, `input_tokens`, `cache_read_tokens`,
+`cache_write_tokens`, `output_tokens`, `input_cost`, `output_cost`, `extra_cost`,
+`extra_breakdown`, `total`. Amounts are `Decimal`. `cache_read_tokens`,
+`cache_write_tokens`, `extra_cost` and `extra_breakdown` are `None` when an older
+worker did not send them. `cached_tokens` is deprecated: it holds the value of
+`cache_read_tokens`, so read that one.
+
+Cost models of the events:
+
+| Model | Holds |
+| ----- | ----- |
+| `LlmCallCost` | One model call: `failed`, `input_tokens`, `cache_read_tokens`, `cache_write_tokens`, `output_tokens`, `input_cost`, `output_cost`, `total`. For display: bill `Message.cost.total`. |
+| `ToolCallCost` | One paid tool call: `total` and `breakdown: list[CostBreakdownItem]`. |
+| `CostBreakdownItem` | `category` (`media`, `tool`, `compute`, or `service`), `provider`, `resource`, `amount`, `quantity?`, `unit?`, `model_or_tier?`. |
 
 ## Exceptions
 

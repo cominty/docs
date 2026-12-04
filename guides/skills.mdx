@@ -1,9 +1,237 @@
 ---
 title: "Skills"
-description: "Upload a skill with an API key and give it to an agent"
+description: "What a skill is, how an agent uses it, and how to upload one with an API key"
 ---
 
-A skill is a folder of instructions that an agent loads when a task matches it.
+A skill is a folder of instructions, scripts, and files that an agent loads when
+a task matches it. It teaches the agent how to do one kind of work, such as
+calling an API, writing a report in your format, or validating a JSON file. You
+write it once, and every conversation can use it.
+
+## What a skill is
+
+A skill is a folder. Its name is the name of the skill, usually in kebab-case.
+The folder has a `SKILL.md` file at its root, and anything else you need.
+
+<Tree>
+  <Tree.Folder name="acme-api" defaultOpen>
+    <Tree.File name="SKILL.md" highlight />
+    <Tree.Folder name="reference" defaultOpen>
+      <Tree.File name="endpoints.md" />
+      <Tree.File name="errors.md" />
+    </Tree.Folder>
+    <Tree.Folder name="scripts" defaultOpen>
+      <Tree.File name="acme.py" />
+    </Tree.Folder>
+    <Tree.Folder name="assets">
+      <Tree.File name="template.png" />
+    </Tree.Folder>
+  </Tree.Folder>
+</Tree>
+
+You upload it as a zip of that folder.
+
+| What | Role |
+| ---- | ---- |
+| `SKILL.md` | The entry point. It opens with a name and a description, then holds the instructions the agent reads first. |
+| Other Markdown files | References the agent reads only when `SKILL.md` points to them: endpoint lists, style guides, examples. |
+| Python scripts | Programs the agent **runs** in its sandbox. It does not need to read them to use them. |
+| Small data and images | Templates, lookup tables, or pictures the scripts and the instructions use. |
+
+Scripts make a skill more than a prompt. A script can call an API, check a
+file, or convert a format, and it gives the same result every time.
+
+## How an agent uses a skill
+
+A skill is loaded in steps, so it does not fill the agent's context for nothing.
+This is called **progressive disclosure**.
+
+<Frame caption="Read it from top to bottom. Each step adds to the context only what the task needs.">
+  <img
+    src="/images/skills/skill-progressive-disclosure.png"
+    alt="Six steps from top to bottom, with the acme-api skill. 1: the system prompt only lists the name and description of each skill: acme-api, answer-validator, release-notes. 2: you ask List my open Acme invoices, and no skill is loaded yet. 3: the agent sees that acme-api matches the task and calls load_skill acme-api. 4: acme-api.zip is unzipped into the sandbox with SKILL.md, reference/endpoints.md, scripts/acme.py, and assets/template.png, but none is in context yet. 5: the agent reads SKILL.md, the only file that enters its context, which points to scripts/acme.py and reference/endpoints.md. 6: the agent runs scripts/acme.py. reference/endpoints.md and assets/template.png are not opened."
+  />
+</Frame>
+
+1. **The list.** The system prompt of the agent holds the **name** and the
+   **description** of each skill it can use, and nothing more.
+2. **The choice.** When your message matches a description, or names the skill,
+   the agent decides to load that skill.
+3. **The copy.** All the files of the skill are copied into the sandbox. None of
+   them is in the agent's context yet.
+4. **The instructions.** The agent reads `SKILL.md`. It is the only file that
+   enters the context at this point.
+5. **The rest, only if needed.** `SKILL.md` tells the agent which file to read or
+   which script to run for each case. The agent opens only those. A script is
+   run, not read: only its output enters the context.
+
+Because only the list is always loaded, you can give an agent many skills
+without paying for their instructions in every conversation. The cost of a skill
+is its description until it is used.
+
+This is why a well-written `SKILL.md` matters. Keep it short: say what the skill
+does, give the main steps, and point to the right file for each case, such as
+"For other endpoints, read `reference/endpoints.md`". Put the details in
+separate, focused files. The agent can then start working after reading
+`SKILL.md` alone, and reads only the parts the task needs. A skill that puts
+everything in one long `SKILL.md` fills the context with instructions the task
+never uses.
+
+Three habits make skills work well:
+
+- **Write a precise description.** It is the only thing the agent reads before
+  it decides to load the skill. Say what the skill does and when to use it.
+- **Make `SKILL.md` a map.** Short instructions, and a pointer to the right
+  reference file or script for each case.
+- **Name the skill in your message** when you want to be sure: "Use the
+  `acme-api` skill to list my open invoices."
+
+## Examples
+
+### A skill that calls an API with a vault
+
+Some providers have no MCP server, only an API. A skill plus a
+[vault](/guides/vaults) is the way to let an agent call such an API. The skill
+holds the documentation and ready-made scripts. The vault holds the key. See
+[Vaults or MCP](/guides/vaults#vaults-or-mcp) to choose.
+
+The `SKILL.md` of the `acme-api` skill above:
+
+```markdown
+---
+name: acme-api
+description: Lists and creates invoices in the Acme API. Use when the user asks about Acme invoices.
+---
+# Acme API
+
+The token is in the `ACME_TOKEN` environment variable. It holds a placeholder:
+never print it, and never write it to a file. Cominty swaps in the real token
+when a request leaves the sandbox.
+
+Run the helper script for common tasks:
+
+- `python scripts/acme.py invoices --status open` lists invoices.
+- `python scripts/acme.py create-invoice --customer ID --amount 120` creates one.
+
+For any other endpoint, read `reference/endpoints.md`. If a call returns 401 or
+403, stop and tell the user: the token may have expired.
+```
+
+The script reads the variable and sends it in a header, which is the one place
+the proxy swaps the placeholder:
+
+```python
+import json
+import os
+import sys
+import urllib.request
+
+BASE_URL = "https://api.acme.example"
+
+
+def call(method, path, body=None):
+    request = urllib.request.Request(
+        f"{BASE_URL}{path}",
+        method=method,
+        data=json.dumps(body).encode() if body is not None else None,
+        headers={
+            "Authorization": f"Bearer {os.environ['ACME_TOKEN']}",
+            "Content-Type": "application/json",
+        },
+    )
+    with urllib.request.urlopen(request) as response:
+        return json.load(response)
+
+
+if __name__ == "__main__":
+    command = sys.argv[1]
+    if command == "invoices":
+        print(json.dumps(call("GET", "/invoices?status=open"), indent=2))
+```
+
+To use it:
+
+1. Upload the skill, as in [Upload it](#upload-it) below, or on the **Skills**
+   page of the platform.
+2. In the interface, create a vault with a secret named `ACME_TOKEN`, allowed for
+   the host `api.acme.example` only.
+3. Attach the vault and the skill to an agent.
+4. Ask: "Use the `acme-api` skill to list my open invoices."
+
+The agent never sees the token. It reads the skill, runs the script, and the
+proxy swaps in the real value on the way out. You do not repeat how to call the
+API in every conversation. To keep the skill up to date when the API changes,
+point `SKILL.md` at the provider's documentation, or update `reference/` and
+upload a new version.
+
+### A skill that validates a JSON answer
+
+A script can also check the agent's own work. This skill gives the agent a
+schema and a validator, so it can fix its JSON before it shares it. The same
+idea powers [Structured answers](/guides/structured-output).
+
+<Tree>
+  <Tree.Folder name="answer-validator" defaultOpen>
+    <Tree.File name="SKILL.md" />
+    <Tree.File name="schema.json" />
+    <Tree.Folder name="scripts" defaultOpen>
+      <Tree.File name="validate.py" />
+    </Tree.Folder>
+  </Tree.Folder>
+</Tree>
+
+```markdown
+---
+name: answer-validator
+description: Validates a JSON answer against the expected schema. Use before you present a JSON file as an answer.
+---
+# Answer validator
+
+Before you present a JSON file, run `scripts/validate.py` with the path of the
+file. If it prints errors, fix the file and run it again. Present the file only
+when it prints `OK`.
+```
+
+`schema.json` lists the fields and their types:
+
+```json
+{
+  "title": "string",
+  "score": "number",
+  "tags": "list"
+}
+```
+
+```python
+import json
+import os
+import sys
+
+TYPES = {"string": str, "number": (int, float), "list": list}
+
+schema_path = os.path.join(os.path.dirname(__file__), "..", "schema.json")
+with open(schema_path) as schema_file:
+    schema = json.load(schema_file)
+with open(sys.argv[1]) as answer_file:
+    answer = json.load(answer_file)
+
+errors = []
+for field, type_name in schema.items():
+    if field not in answer:
+        errors.append(f"missing field: {field}")
+    elif not isinstance(answer[field], TYPES[type_name]):
+        errors.append(f"{field} must be a {type_name}")
+
+print("\n".join(errors) if errors else "OK")
+sys.exit(1 if errors else 0)
+```
+
+An invalid file makes the script print errors and exit with a non-zero code. The
+agent reads them and corrects its file. It loops until the file is valid, with
+no extra code on your side.
+
+## Upload skills with an API key
+
 You can upload skills with an API key, the same way an admin does on the
 **Skills** page of [platform.cominty.ai](https://platform.cominty.ai). Read
 [Custom agents](/guides/custom-agents#what-an-api-key-can-do) first for what an
@@ -278,5 +506,11 @@ the call returns 400 `Forbidden field`.
   </Card>
   <Card title="Sources" icon="folder-search" href="/guides/sources">
     Index local files and let an agent search them.
+  </Card>
+  <Card title="Vaults" icon="lock" href="/guides/vaults">
+    Let a skill use a credential without exposing it to the agent.
+  </Card>
+  <Card title="Structured answers" icon="braces" href="/guides/structured-output">
+    Get a JSON answer from an agent, and validate it.
   </Card>
 </CardGroup>
