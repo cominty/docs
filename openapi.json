@@ -3,7 +3,7 @@
   "info": {
     "title": "Cominty API",
     "description": "The HTTP API behind the Cominty Python SDK: chat and threads, memory, MCP integrations, agents, skills, document sources, and documents. Send your API key in the x-cominty-token header.",
-    "version": "main.5359267"
+    "version": "main.79c2c5d"
   },
   "paths": {
     "/dc/sources": {
@@ -1365,7 +1365,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/MaybePartial_MessageOut_"
+                  "$ref": "#/components/schemas/MessageOut"
                 }
               }
             }
@@ -1461,6 +1461,16 @@
               "title": "Message Id"
             },
             "description": "Identifier of the assistant message to stream."
+          },
+          {
+            "name": "text_deltas",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Text Deltas"
+            }
           },
           {
             "name": "last-event-id",
@@ -2488,6 +2498,17 @@
             "title": "Memory Namespace",
             "description": "Deprecated. Use capabilities.memory instead.",
             "deprecated": true
+          },
+          "vault_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vault Id"
           }
         },
         "additionalProperties": false,
@@ -2601,14 +2622,7 @@
       "AgentUpdate": {
         "properties": {
           "name": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
+            "type": "string",
             "title": "Name",
             "description": "New name. Omit it to leave the name unchanged."
           },
@@ -2638,14 +2652,7 @@
             "description": "New instructions, at most 30000 characters. null clears them."
           },
           "scope": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/Scope"
-              },
-              {
-                "type": "null"
-              }
-            ],
+            "$ref": "#/components/schemas/Scope",
             "description": "private or organization."
           },
           "capabilities": {
@@ -2660,26 +2667,12 @@
             "description": "Merged capability by capability: each one you send replaces the stored one, the others stay. null clears them all."
           },
           "execution_options": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/ChatExecutionOptions"
-              },
-              {
-                "type": "null"
-              }
-            ],
+            "$ref": "#/components/schemas/ChatExecutionOptions",
             "description": "Deprecated. Use capabilities instead.",
             "deprecated": true
           },
           "allow_execution_options_override": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
+            "type": "boolean",
             "title": "Allow Execution Options Override",
             "description": "Legacy, tied to execution_options."
           },
@@ -2697,6 +2690,17 @@
             "title": "Memory Namespace",
             "description": "Deprecated. Use capabilities.memory instead.",
             "deprecated": true
+          },
+          "vault_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vault Id"
           }
         },
         "additionalProperties": false,
@@ -2770,7 +2774,7 @@
         ],
         "title": "ApiTokenOut"
       },
-      "ArchivedAgentSentinel": {
+      "ArchivedOrHiddenAgentSentinel": {
         "type": "string",
         "const": "ARCHIVED"
       },
@@ -2793,6 +2797,25 @@
           "key"
         ],
         "title": "AssetUploadConfirmation"
+      },
+      "AttachedVaultOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "AttachedVaultOut"
       },
       "AuthenticatorOut": {
         "properties": {
@@ -3112,14 +3135,7 @@
       "ConnectionUpdate": {
         "properties": {
           "name": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
+            "type": "string",
             "title": "Name"
           }
         },
@@ -3586,7 +3602,7 @@
           },
           "content": {
             "type": "string",
-            "maxLength": 30000,
+            "maxLength": 5000,
             "title": "Content"
           },
           "file_ids": {
@@ -3596,7 +3612,7 @@
                   "type": "string"
                 },
                 "type": "array",
-                "maxItems": 20,
+                "maxItems": 5,
                 "uniqueItems": true
               },
               {
@@ -4048,25 +4064,11 @@
       "LLMModelChainUpdate": {
         "properties": {
           "name": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
+            "type": "string",
             "title": "Name"
           },
           "active": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
+            "type": "boolean",
             "title": "Active"
           }
         },
@@ -4391,37 +4393,16 @@
       "LLMModelUpdate": {
         "properties": {
           "name": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
+            "type": "string",
             "title": "Name"
           },
           "langchain_class": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
+            "type": "string",
             "title": "Langchain Class"
           },
           "params": {
-            "anyOf": [
-              {
-                "additionalProperties": true,
-                "type": "object"
-              },
-              {
-                "type": "null"
-              }
-            ],
+            "additionalProperties": true,
+            "type": "object",
             "title": "Params"
           },
           "input_cost": {
@@ -4432,9 +4413,6 @@
               {
                 "type": "string",
                 "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$"
-              },
-              {
-                "type": "null"
               }
             ],
             "title": "Input Cost"
@@ -4477,9 +4455,6 @@
               {
                 "type": "string",
                 "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$"
-              },
-              {
-                "type": "null"
               }
             ],
             "title": "Output Cost"
@@ -4628,16 +4603,6 @@
         ],
         "title": "Manifest"
       },
-      "MaybePartial_MessageOut_": {
-        "anyOf": [
-          {
-            "$ref": "#/components/schemas/MessageOut"
-          },
-          {
-            "$ref": "#/components/schemas/PartialResponse_MessageOut_"
-          }
-        ]
-      },
       "MemoryFileCreate": {
         "properties": {
           "path": {
@@ -4785,32 +4750,120 @@
       "MemoryFileUpdate": {
         "properties": {
           "content": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
+            "type": "string",
             "title": "Content",
             "description": "New body. Omit the field to leave the stored body unchanged. Null does not clear it."
           },
           "purpose": {
+            "type": "string",
+            "title": "Purpose",
+            "description": "New purpose. Omit the field to leave the stored purpose unchanged. Null does not clear it."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "MemoryFileUpdate"
+      },
+      "MessageCostOut": {
+        "properties": {
+          "input_tokens": {
             "anyOf": [
               {
-                "type": "string"
+                "type": "integer"
               },
               {
                 "type": "null"
               }
             ],
-            "title": "Purpose",
-            "description": "New purpose. Omit the field to leave the stored purpose unchanged. Null does not clear it."
+            "title": "Input Tokens"
+          },
+          "cache_read_tokens": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cache Read Tokens"
+          },
+          "cache_write_tokens": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cache Write Tokens"
+          },
+          "input_cost": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Input Cost"
+          },
+          "output_tokens": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Output Tokens"
+          },
+          "output_cost": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Output Cost"
+          },
+          "extra_cost": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Extra Cost"
+          },
+          "total": {
+            "type": "string",
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Total"
           }
         },
         "type": "object",
-        "title": "MemoryFileUpdate"
+        "required": [
+          "input_tokens",
+          "cache_read_tokens",
+          "cache_write_tokens",
+          "input_cost",
+          "output_tokens",
+          "output_cost",
+          "extra_cost",
+          "total"
+        ],
+        "title": "MessageCostOut"
       },
       "MessageOut": {
         "properties": {
@@ -4906,13 +4959,35 @@
                 "$ref": "#/components/schemas/cominty__api__routers__chat__AgentOut"
               },
               {
-                "$ref": "#/components/schemas/ArchivedAgentSentinel"
+                "$ref": "#/components/schemas/ArchivedOrHiddenAgentSentinel"
               },
               {
                 "type": "null"
               }
             ],
             "title": "Agent"
+          },
+          "duration_ms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duration Ms"
+          },
+          "cost": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MessageCostOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "readOnly": true
           }
         },
         "additionalProperties": false,
@@ -4929,7 +5004,8 @@
           "events",
           "structured_output",
           "files",
-          "agent"
+          "agent",
+          "cost"
         ],
         "title": "MessageOut"
       },
@@ -5309,24 +5385,6 @@
         ],
         "title": "OrganizationDetail"
       },
-      "PartialResponse_MessageOut_": {
-        "properties": {
-          "__server_is_shutting_down": {
-            "type": "boolean",
-            "const": true,
-            "title": "Server Is Shutting Down"
-          },
-          "partial": {
-            "$ref": "#/components/schemas/MessageOut"
-          }
-        },
-        "type": "object",
-        "required": [
-          "__server_is_shutting_down",
-          "partial"
-        ],
-        "title": "PartialResponse[MessageOut]"
-      },
       "ProjectCreate": {
         "properties": {
           "name": {
@@ -5347,10 +5405,8 @@
             "title": "Name"
           }
         },
+        "additionalProperties": false,
         "type": "object",
-        "required": [
-          "name"
-        ],
         "title": "ProjectUpdate"
       },
       "Question": {
@@ -5433,6 +5489,17 @@
             "minimum": 1.0,
             "title": "Max Steps",
             "default": 60
+          },
+          "vault_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vault Id"
           }
         },
         "type": "object",
@@ -5523,6 +5590,16 @@
               }
             ]
           },
+          "vault": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AttachedVaultOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "executions": {
             "items": {
               "$ref": "#/components/schemas/ExecutionSummary"
@@ -5554,6 +5631,7 @@
           "orphaned",
           "active",
           "project",
+          "vault",
           "executions",
           "next_run"
         ],
@@ -5638,6 +5716,16 @@
               }
             ]
           },
+          "vault": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AttachedVaultOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "next_run": {
             "type": "string",
             "format": "date-time",
@@ -5662,6 +5750,7 @@
           "orphaned",
           "active",
           "project",
+          "vault",
           "next_run"
         ],
         "title": "RoutineSummaryOut"
@@ -5669,36 +5758,15 @@
       "RoutineUpdate": {
         "properties": {
           "name": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
+            "type": "string",
             "title": "Name"
           },
           "prompt": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
+            "type": "string",
             "title": "Prompt"
           },
           "agent_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
+            "type": "string",
             "title": "Agent Id"
           },
           "project_id": {
@@ -5725,18 +5793,23 @@
             "title": "Expires At"
           },
           "max_steps": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Max Steps"
+          },
+          "vault_id": {
             "anyOf": [
               {
-                "type": "integer",
-                "minimum": 1.0
+                "type": "string"
               },
               {
                 "type": "null"
               }
             ],
-            "title": "Max Steps"
+            "title": "Vault Id"
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "title": "RoutineUpdate"
       },
@@ -5779,6 +5852,163 @@
           "private"
         ],
         "title": "Scope"
+      },
+      "SecretBaseOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "hosts": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Hosts"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updated At"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "hosts",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "SecretBaseOut"
+      },
+      "SecretIn": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 128,
+            "pattern": "^[A-Z_][A-Z0-9_]*$",
+            "title": "Name"
+          },
+          "value": {
+            "type": "string",
+            "maxLength": 8192,
+            "minLength": 1,
+            "format": "password",
+            "title": "Value",
+            "writeOnly": true
+          },
+          "hosts": {
+            "items": {
+              "type": "string",
+              "maxLength": 253,
+              "pattern": "^(\\*\\.)?[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?(\\.[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?)+$"
+            },
+            "type": "array",
+            "maxItems": 20,
+            "title": "Hosts"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name",
+          "value"
+        ],
+        "title": "SecretIn"
+      },
+      "SecretOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "hosts": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Hosts"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updated At"
+          },
+          "vault_id": {
+            "type": "string",
+            "title": "Vault Id"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "hosts",
+          "created_at",
+          "updated_at",
+          "vault_id"
+        ],
+        "title": "SecretOut"
+      },
+      "SecretUpdate": {
+        "properties": {
+          "value": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 8192,
+                "minLength": 1,
+                "format": "password",
+                "writeOnly": true
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value"
+          },
+          "hosts": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string",
+                  "maxLength": 253,
+                  "pattern": "^(\\*\\.)?[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?(\\.[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?)+$"
+                },
+                "type": "array",
+                "maxItems": 20
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hosts"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "SecretUpdate"
       },
       "Server": {
         "properties": {
@@ -6235,38 +6465,17 @@
       "SkillUpdate": {
         "properties": {
           "display_name": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
+            "type": "string",
             "title": "Display Name",
             "description": "New name. 1 to 100 characters."
           },
           "active": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
+            "type": "boolean",
             "title": "Active",
             "description": "false keeps the skill but agents stop using it."
           },
           "scope": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/Scope"
-              },
-              {
-                "type": "null"
-              }
-            ],
+            "$ref": "#/components/schemas/Scope",
             "description": "private or organization."
           }
         },
@@ -6571,6 +6780,17 @@
               }
             ],
             "description": "Overrides some of the agent's capabilities for the whole life of the thread. Each capability you send replaces the agent's value entirely, so an omitted filter goes back to \"*\". Capabilities you do not send keep the agent's value. Memory is a capability: send memory with activation always and a namespace, or never to run without memory. The result is frozen on the thread."
+          },
+          "vault_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vault Id"
           }
         },
         "type": "object",
@@ -6795,6 +7015,16 @@
             ],
             "title": "Project Id"
           },
+          "vault": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AttachedVaultOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "messages": {
             "items": {
               "$ref": "#/components/schemas/MessageOut"
@@ -6820,6 +7050,7 @@
           "created_at",
           "live",
           "starred",
+          "vault",
           "messages",
           "inception"
         ],
@@ -6874,26 +7105,12 @@
       "ThreadUpdate": {
         "properties": {
           "name": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
+            "type": "string",
             "title": "Name",
             "description": "New thread name. Omit it to leave the name unchanged."
           },
           "starred": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
+            "type": "boolean",
             "title": "Starred",
             "description": "Whether the thread is starred."
           },
@@ -6908,6 +7125,17 @@
             ],
             "title": "Project Id",
             "description": "Project to file the thread under."
+          },
+          "vault_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vault Id"
           }
         },
         "additionalProperties": false,
@@ -6949,6 +7177,16 @@
             ],
             "title": "Project Id"
           },
+          "vault": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AttachedVaultOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "inception": {
             "type": "string",
             "enum": [
@@ -6967,6 +7205,7 @@
           "created_at",
           "live",
           "starred",
+          "vault",
           "inception"
         ],
         "title": "ThreadWithProjectOut"
@@ -7314,6 +7553,141 @@
         ],
         "title": "ValidationError"
       },
+      "VaultIn": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "scope": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Scope"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "title": "VaultIn"
+      },
+      "VaultOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "scope": {
+            "$ref": "#/components/schemas/Scope"
+          },
+          "owner": {
+            "type": "string",
+            "title": "Owner"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updated At"
+          },
+          "secrets": {
+            "items": {
+              "$ref": "#/components/schemas/SecretBaseOut"
+            },
+            "type": "array",
+            "title": "Secrets"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "scope",
+          "owner",
+          "created_at",
+          "updated_at",
+          "secrets"
+        ],
+        "title": "VaultOut"
+      },
+      "VaultSummaryOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "scope": {
+            "$ref": "#/components/schemas/Scope"
+          },
+          "owner": {
+            "type": "string",
+            "title": "Owner"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updated At"
+          },
+          "secrets_count": {
+            "type": "integer",
+            "title": "Secrets Count"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "scope",
+          "owner",
+          "created_at",
+          "updated_at",
+          "secrets_count"
+        ],
+        "title": "VaultSummaryOut"
+      },
+      "VaultUpdate": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "scope": {
+            "$ref": "#/components/schemas/Scope"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "VaultUpdate"
+      },
       "WeekDay": {
         "type": "string",
         "enum": [
@@ -7473,6 +7847,16 @@
             },
             "type": "array",
             "title": "Models"
+          },
+          "vault": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AttachedVaultOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "additionalProperties": false,
@@ -7489,7 +7873,8 @@
           "owner",
           "instructions",
           "allow_execution_options_override",
-          "models"
+          "models",
+          "vault"
         ],
         "title": "AgentOut"
       },

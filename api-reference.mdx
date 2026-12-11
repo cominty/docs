@@ -68,7 +68,7 @@ before the prefix existed has no `sk-cmt-` and keeps working when sent as is.
 | ------------- | ------- |
 | `POST /chat` | Start a thread and post the first message |
 | `POST /chat/{thread_id}` | Post a follow-up message in a thread |
-| `GET /chat/messages/{message_id}/stream` | Stream an assistant reply's progress (JSONL) |
+| `GET /chat/messages/{message_id}/stream` | Stream an assistant reply's progress and text (JSONL) |
 | `POST /chat/messages/{message_id}/cancel` | Cancel an in-flight message |
 | `GET /chat/messages/{message_id}/export` | Export a message as a file (`pdf` or `docx`) |
 | `GET /chat/files/upload` | Get a presigned upload permission for a new file |
@@ -422,8 +422,11 @@ line. Each line is an event. The last line is the assistant message, with its
 of the cut are in [Stream events](/guides/events). The points that are specific to
 the endpoints:
 
+- **`text_delta`** events carry the reply as the model writes it. They are sent
+  only with `?text_deltas=true`. They are not stored, so a finished message has
+  none. See [`text_delta`](/guides/events#text_delta).
 - **Resume** a broken connection with the `Last-Event-ID` header set to the `id`
-  of the last event you received. For a message that is not running, the
+  of the last event you received, and repeat `text_deltas=true`. For a message that is not running, the
   endpoint returns the message once.
 - **`result` is not stored.** `GET /chat/{thread_id}` returns `messages[].events`
   with the same payloads as the stream, without `result`. The reply, the files,
