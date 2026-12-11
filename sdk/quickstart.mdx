@@ -36,7 +36,7 @@ python examples/01_stream_events.py
 ## Stream progress events
 
 Watch the agent work (tool calls, LLM steps, the result) as it happens.
-Iterating a run yields **progress events only**; the finished reply is captured
+Iterating a run yields **progress events**; the finished reply is captured
 for you.
 
 ```python
@@ -60,6 +60,30 @@ server cuts what is too large. See
 [Stream events](/guides/events).
 
 ▶ [`examples/01_stream_events.py`](https://github.com/cominty/python-sdk/blob/main/examples/01_stream_events.py)
+
+## Stream the reply as it is written
+
+Pass `text_deltas=True` to receive the reply while the model writes it. The run
+then yields `TextDelta` events. A `LiveReply` collects them: call `apply` with
+every event, and read `text`.
+
+```python
+from cominty_sdk import LiveReply
+
+live = LiveReply()
+run = await client.chat.start(
+    agent_id=AGENT_ID, message="Research X and summarize.", text_deltas=True
+)
+async for event in run:
+    live.apply(event)
+    print(live.text)  # the reply so far
+print(await run.text())  # the final reply
+```
+
+`live.text` holds only the reply: `LiveReply` drops the text of a failed model
+call and the words written before a tool call. When the run ends, show
+`await run.text()`. `chat.send` and `chat.stream` take the same `text_deltas`
+argument. See [Stream events](/guides/events#text_delta).
 
 ## Fire and await the answer
 

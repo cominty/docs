@@ -55,9 +55,9 @@ and resolution order.
 
 | Method   | Signature | Returns |
 | -------- | --------- | ------- |
-| `start`  | `start({ agentId, message, name?, fileIds?, threadCapabilities?, messageScope?, maxSteps?, signal? })` | `Promise<StartedChat>` |
-| `send`   | `send(threadId, { agentId, message, fileIds?, messageScope?, maxSteps?, signal? })` | `Promise<AssistantRun>` |
-| `stream` | `stream(messageId, { lastEventId?, signal? }?)` | `AssistantRun` (no I/O until consumed) |
+| `start`  | `start({ agentId, message, name?, fileIds?, threadCapabilities?, messageScope?, maxSteps?, textDeltas?, signal? })` | `Promise<StartedChat>` |
+| `send`   | `send(threadId, { agentId, message, fileIds?, messageScope?, maxSteps?, textDeltas?, signal? })` | `Promise<AssistantRun>` |
+| `stream` | `stream(messageId, { lastEventId?, textDeltas?, signal? }?)` | `AssistantRun` (no I/O until consumed) |
 | `cancel` | `cancel(messageId, { signal? }?)` | `Promise<Message>` (`status` becomes `'cancelled'`) |
 | `export` | `export(messageId, { format, signal? })` | `Promise<Uint8Array>` (raw file content) |
 | `uploadFile` | `uploadFile(file, { filename?, mimetype?, signal? }?)` | `Promise<ConversationFile>` |
@@ -74,6 +74,9 @@ and resolution order.
   `threadId`, and `threads.get` fetches the rest. Use it to answer the agent's
   questions. Read the previous message to the end, or cancel it, before you call
   `send`: see [One message at a time](#one-message-at-a-time).
+- `textDeltas: true` makes the run yield [`TextDeltaEvent`](#streamed-events)s, the
+  reply as the model writes it. They are off by default. [`LiveReply`](#livereply)
+  collects them. Pass `textDeltas` again when you resume with `lastEventId`.
 - Invalid arguments throw [`InvalidParams`](#errors) **before** any request is
   sent, naming every bad argument at once.
 - `signal` cancels the request and the run's stream. It only closes your
@@ -439,7 +442,7 @@ way).
 
 | Member | Description |
 | ------ | ----------- |
-| `for await (const event of run)` | yields [progress events](#streamed-events) only; the final message is captured internally |
+| `for await (const event of run)` | yields [progress events](#streamed-events), and `TextDeltaEvent`s when `textDeltas` is `true`; the final message is captured internally |
 | `await run.result()` | drains the stream and returns the final `Message` |
 | `await run.text()` | the final reply string (`result().content`) |
 | `await run.questions()` | the agent's clarifying `Question`s, or `[]` |
@@ -828,6 +831,7 @@ rather than comparing strings.
 | `UploadingFileEvent` | `uploading_file` | `filename` |
 | `LlmEvent` | `llm` | `description`, `model`, `error?`, `truncated?`, `cost?` (`LlmCallCost`, on `success`) |
 | `IntermediaryUpdateEvent` | `intermediary_update` | `message`, `truncated?` |
+| `TextDeltaEvent` | `text_delta` | `text` (only with `textDeltas: true`, never stored in `Message.events`) |
 | `ToolCallEvent` | `tool_call` | `name`, `description`, `truncated?`, `arguments?`, `meta_arguments?` (while `running`), `message?` (on `success`), `error?`, `cost?` (`ToolCallCost`, paid tools only) |
 | `ResultEvent` | `result` | `reply`, `files`, `questions?`, `metadata?`, `cost`, `duration_ms?` |
 | `UnknownEvent` | *(any new name)* | `data` (forward-compatible) |
@@ -854,6 +858,28 @@ The stream shows what each tool received and returned, and what each step cost. 
   including `cache_read_tokens` and `cache_write_tokens`. Keep them as strings,
   or use a decimal library: converting to `number` loses precision when you add
   them up. `cached_tokens` is deprecated: read `cache_read_tokens`.
+
+### `LiveReply`
+
+`import { LiveReply } from '@cominty-ai/sdk'`
+
+`LiveReply` builds the reply from `TextDeltaEvent`s while the model
+writes it, by the rule in [Stream events](/guides/events#text_delta).
+
+| Member | Description |
+| ------ | ----------- |
+| `apply(event)` | takes one event. Pass it every event of the run |
+| `text` | the reply so far, `''` while nothing is being written |
+
+When the run ends, show `await run.text()` instead.
+
+```ts
+const live = new LiveReply()
+for await (const event of client.chat.stream(messageId, { textDeltas: true })) {
+    live.apply(event)
+    console.log(live.text)
+}
+```
 
 ## Errors
 

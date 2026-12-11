@@ -35,7 +35,7 @@ node examples/01-stream-events.ts
 ## Stream progress events
 
 Watch the agent work (tool calls, LLM steps, the result) as it happens.
-Iterating a run yields **progress events only**. The finished reply is captured
+Iterating a run yields **progress events**. The finished reply is captured
 for you.
 
 ```ts
@@ -61,12 +61,37 @@ console.log(await run.text())
 ```
 
 `isKnownEvent` narrows the type, so `event.data` is fully typed in each branch.
-This is progress streaming, not token streaming: the reply arrives whole, in the
-`result` event and in the final message. The events carry the tool inputs and
-outputs, and a `truncated` flag when the server cuts what is too large. See
-[Stream events](/guides/events).
+The events carry the tool inputs and outputs, and a `truncated` flag when the
+server cuts what is too large. See [Stream events](/guides/events).
 
 ▶ [`examples/01-stream-events.ts`](https://github.com/cominty/js-sdk/blob/main/examples/01-stream-events.ts)
+
+## Stream the reply as it is written
+
+Set `textDeltas: true` to receive the reply while the model writes it. The run
+then yields `text_delta` events. A `LiveReply` collects them: call `apply` with
+every event, and read `text`.
+
+```ts
+import { LiveReply } from '@cominty-ai/sdk'
+
+const live = new LiveReply()
+const run = await client.chat.start({
+    agentId: AGENT_ID,
+    message: 'Research X and summarize.',
+    textDeltas: true,
+})
+for await (const event of run) {
+    live.apply(event)
+    console.log(live.text) // the reply so far
+}
+console.log(await run.text()) // the final reply
+```
+
+`live.text` holds only the reply: `LiveReply` drops the text of a failed model
+call and the words written before a tool call. When the run ends, show
+`run.text()`. `chat.send` and `chat.stream` take the same `textDeltas` option.
+See [Stream events](/guides/events#text_delta).
 
 ## Fire and await the answer
 
