@@ -213,7 +213,8 @@ A tool call streams twice, with the same `correlation_id`.
 | `success` | `name`, `description`, `message` (the output), `truncated`, and `cost` for a paid tool |
 | `error` | `name`, `description`, `error`, and `cost` for a paid tool |
 
-- `description` is a short title of the call, written for the user.
+- `description` is deprecated and always empty. Build a label for the call from
+  `name` and `arguments`.
 - `arguments` is a JSON object, only on `running`. It is not repeated on the
   other events.
 - A paid tool (image, video, and music generation) carries a `cost` with a
@@ -225,7 +226,7 @@ A tool call streams twice, with the same `correlation_id`.
   "status": "running",
   "data": {
     "name": "execute",
-    "description": "Run the export script",
+    "description": "",
     "arguments": {"command": "python export.py"},
     "truncated": false
   }
@@ -264,7 +265,7 @@ whether **the tool ran**. It does not say whether **the command succeeded**.
   "status": "success",
   "data": {
     "name": "execute",
-    "description": "Run the export script",
+    "description": "",
     "message": "export failed: missing config\n\n[Command failed with exit code 3]",
     "truncated": false
   }
@@ -334,8 +335,7 @@ The rules to remember:
   use a decimal library.
 - **`cost.total` of the message is the figure to bill.** The costs on events are
   for display. A sum of the per-call costs can be slightly lower than the total,
-  because some internal calls, such as the ones that write a thread title or a
-  readable tool description, emit no event.
+  because the call that writes a thread title emits no event.
 - **`cost` and `duration_ms` are `null`** on a message that is running, that
   failed, or that was created before this feature. A failed run is not billed.
 - **A cancelled run is billed.** Its cost and duration are written when the run
