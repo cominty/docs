@@ -341,11 +341,12 @@ The pages are `guides/custom-agents`, `guides/skills`, `guides/sources`,
 `api-reference` (section **Configure with an API key**). Facts verified against
 production (the draft guides were wrong on some of them):
 
-- The key acts as an admin of its organization. What it creates is owned by the
-  user who created the key (the key owner, `agent.owner`). Another member's
-  private agents, skills, and drives are absent from lists, and a read by id
-  returns 404. The key is scoped to its surface: a Platform key does not see
-  Portal agents.
+- The key acts for its organization. What it creates is shared with every member
+  and every key of the organization, and `agent.owner` is `key_<id>`, for audit
+  only. `scope: "private"` returns 422. Legacy private agents, skills, and sources
+  stay with the member who created them, and with the keys that member minted:
+  for every other caller they are absent from lists, and a read by id returns 404.
+  The key is scoped to its surface: a Platform key does not see Portal agents.
 - Built-in agents (`managed: true`) cannot be updated or deleted (404), but
   `set_models` changes the model chain of the whole organization for that agent.
 - `PUT /agents/{id}` is partial. `null` clears `description`, `instructions`, and
@@ -354,14 +355,13 @@ production (the draft guides were wrong on some of them):
 - A custom skill is a zip with `SKILL.md` at its root, or a single top-level
   folder. A wrong layout returns 422 `Invalid zip structure.`. Two uploads of a
   skill within one second return 500. The limit is 30 MB.
-- A source created with a key is private to the key owner. A chat over it must
-  run with `user_id` set to that owner (`agent.owner`). With another `user_id`,
-  the agent finds no authorized source and says so.
+- A source created with a key is shared with the organization. A chat over it
+  works with any `user_id`: the tag groups threads and never gives access.
 - `pid` (string) goes to the `/dc/sources` paths and to every SDK method.
   `id` (integer) goes to `source_ids`. Do not mix them.
 - The upload flow is five calls: `POST /drives`, `GET /drives/{pid}/upload`, the
   upload to storage, `POST /drives/upload`, then `POST /dc/sources`. Limits:
-  100 drives per user (a drive cannot be deleted, so tests use up the quota),
+  100 drives per key (a drive cannot be deleted, so tests use up the quota),
   50 files per source, presigned URLs valid 5 minutes.
 - `archive` is terminal. The source stays listed with `status: archived`.
 - No call lists documents. A document id comes from a `<cite document_id="..."/>`

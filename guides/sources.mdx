@@ -33,7 +33,7 @@ on `client.sources`. Only the casing of the longer names differs:
 flowchart TD
   files["Local files"] --> drive["Drive: the container for the files"]
   drive --> upload["Each file goes straight to storage"]
-  upload --> source["Source: private, drag-and-drop"]
+  upload --> source["Source: shared with the organization, drag-and-drop"]
   source --> sync["First sync starts"]
   sync --> synced["Status synced: documents are searchable"]
   synced --> agent["Agent with source_ids"]
@@ -117,7 +117,7 @@ flowchart TD
     curl -s -X POST "$BASE_URL/dc/sources" -H "$AUTH" \
       -H "Content-Type: application/json" \
       -d "{\"name\": \"Product docs\", \"store\": \"draganddrop\",
-           \"scope\": \"private\", \"config\": {\"drive_id\": \"$DRIVE_ID\"}}"
+           \"config\": {\"drive_id\": \"$DRIVE_ID\"}}"
     ```
 
     The file field must come last in step 3. Send the `ETag` with its quotes
@@ -131,8 +131,8 @@ flowchart TD
   "pid": "oGCnsJeH-fyO",
   "created_at": "2026-11-04T11:22:21.956451Z",
   "name": "Product docs",
-  "scope": "private",
-  "created_by": "user_31HPTBuBvX20xlQNAbvxjOxPbKB",
+  "scope": "organization",
+  "created_by": "key_7c1b6f0e-5a3d-4a6e-9a0b-2f1d8e4c9b10",
   "store": "draganddrop",
   "status": "synced",
   "size": 111,
@@ -281,48 +281,24 @@ You can also pass the source in the thread capabilities on `chat.start`, or
 narrow it for one message with the message scope. See
 [Capabilities](/guides/capabilities#find-your-ids).
 
-### Chat as the key owner
+### Who can search a source
 
-A source created with a key is **private to the key owner**. A chat that searches
-it must run as the owner: create the client with the owner's id as its user id.
-The owner is `agent.owner` on any agent the key created.
+A source created with a key is **shared with the organization**. Every member and
+every key can search it, whatever user id the client carries: the user id is only a
+tag that groups threads. `agent.owner` is the key that created the agent, for audit
+only.
 
-<Tabs>
-  <Tab title="Python SDK">
-    ```python
-    from cominty_sdk import AsyncCominty
+```python
+async with AsyncCominty(user_id="customer_42") as client:
+    run = await client.chat.start(agent_id=agent.id, message="What is the code word?")
+    message = await run.result()
+print(message.content)
+# The code word is **tangerine-4f2a**. <cite document_id="2698#10778" pages="1" name="facts.txt"/>
+```
 
-    async with AsyncCominty(user_id=agent.owner) as owner_client:
-        run = await owner_client.chat.start(
-            agent_id=agent.id, message="What is the code word?"
-        )
-        message = await run.result()
-    print(message.content)
-    # The code word is **tangerine-4f2a**. <cite document_id="2698#10778" pages="1" name="facts.txt"/>
-    ```
-  </Tab>
-  <Tab title="JavaScript SDK">
-    ```ts
-    import { Cominty } from '@cominty-ai/sdk'
-
-    const ownerClient = new Cominty({ userId: agent.owner })
-    const run = await ownerClient.chat.start({
-        agentId: agent.id,
-        message: 'What is the code word?',
-    })
-    const message = await run.result()
-    console.log(message.content)
-    // The code word is **tangerine-4f2a**. <cite document_id="2698#10778" pages="1" name="facts.txt"/>
-    ```
-  </Tab>
-  <Tab title="HTTP">
-    Send the owner's id in `options.user_id` on `POST /chat`.
-  </Tab>
-</Tabs>
-
-With any other user id, the agent's document tool reports `You have no
-authorized document sources.` The agent then says it found nothing. The
-`COMINTY_USER_ID` of your client may not be the key owner, so read `agent.owner`.
+A source that a member created privately before the switch stays private to that
+member, and to the keys that member minted. Its creator can share it once with
+`PUT /dc/sources/{pid}` and `{"scope": "organization"}`.
 
 ## Read a citation
 
@@ -471,8 +447,8 @@ whole file in memory.
   `InvalidParams` in JavaScript).
 - `update` only changes the name. The drive of a drag-and-drop source cannot
   change.
-- `list()` returns the key owner's sources and the organization's sources,
-  archived ones included. `get(pid)` reads the list and picks, because a key has
+- `list()` returns the organization's sources, archived ones included, and the
+  private ones the key's minter created before the switch. `get(pid)` reads the list and picks, because a key has
   no single-source read. An unknown `pid` raises `NotFoundError`.
 
 Each operation is valid from some statuses only. Any other combination is an

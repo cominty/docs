@@ -30,8 +30,9 @@ new Cominty({
 })
 ```
 
-- `userId` is mandatory, validated at construction (`^user_[A-Za-z0-9]{20,}$`).
-  Chat and thread requests send it. Memory requests do not. Resource methods
+- `userId` is mandatory, an end-user tag of 1 to 255 characters without leading or
+  trailing spaces (your own customer id, for example). It groups threads and grants
+  no access. Chat and thread requests send it. Memory requests do not. Resource methods
   never take `userId`.
 - A missing key or user id, a malformed user id, or a browser without
   `dangerouslyAllowBrowser` throws a plain `Error`, not a `ComintyError`. These
@@ -190,11 +191,12 @@ The value is not stored and not returned. Keep it yourself if you need it.
 
 ### `client.threads`
 
-Scoped to the client's `userId` automatically.
+`list` returns the threads tagged with the client's `userId`, or every thread of the
+organization with `allUsers: true`.
 
 | Method    | Signature | Returns |
 | --------- | --------- | ------- |
-| `list`    | `list({ limit?, page?, terms?, signal? }?)` | `Promise<ThreadSummary[]>`, newest first |
+| `list`    | `list({ limit?, page?, terms?, allUsers?, signal? }?)` | `Promise<ThreadSummary[]>`, newest first |
 | `get`     | `get(threadId, { signal? }?)` | `Promise<Thread>` (full history) |
 | `update`  | `update(threadId, { name?, starred?, signal? })` | `Promise<ThreadSummary>` |
 | `archive` | `archive(threadId, { signal? }?)` | `Promise<void>` (soft delete) |
@@ -300,8 +302,9 @@ Manages custom agents and their model chain. Concepts:
 | Unknown agent, a built-in agent, an agent of another organization, or another member's private agent | [`NotFoundError`](#errors), `detail` `Not Found` |
 | `setModels` with an unknown model id | [`NotFoundError`](#errors), `detail` `Bad model_ids` |
 
-- `scope` is `'private'` (the default, the key owner only) or `'organization'`
-  (every member). The type is `Scope`.
+- `scope` is `'organization'` (every member and key). Leave it out on `create`:
+  `'private'` is rejected (422). A legacy private agent stays with its creator, who
+  can share it once. The type is `Scope`.
 - `update` is partial: only the fields you pass are sent. A `capabilities`
   object is merged capability by capability: each one you pass replaces the
   stored one, the others stay.
@@ -313,8 +316,8 @@ Manages custom agents and their model chain. Concepts:
 - On a built-in agent (`managed` is `true`), `setModels` changes the chain of
   the whole organization for that agent. `update` and `delete` throw
   `NotFoundError`.
-- `list()` returns the built-in agents, the organization agents, and the key
-  owner's private agents. It returns `AgentSummary`: no `instructions`, no
+- `list()` returns the built-in agents, the organization agents, and the legacy
+  private agents of the key's minter. It returns `AgentSummary`: no `instructions`, no
   `models`. Call `get` for the full `AgentDetail`.
 - Use `capabilities` (`capabilities.memory` sets the namespace), not the legacy
   `execution_options` and `memory_namespace` fields of a read.
@@ -355,7 +358,7 @@ const skill = await client.skills.create(
 | The zip layout or the frontmatter is wrong | [`APIError`](#errors) (422), `detail` starts with `Invalid zip structure.` for a layout |
 | The archive is too large for the server | [`APIError`](#errors) (413) |
 | Two uploads of one skill within one second | [`APIError`](#errors) (500) |
-| `update`, `uploadVersion`, or `delete` on a built-in skill, or one the key owner does not own | [`NotFoundError`](#errors) |
+| `update`, `uploadVersion`, or `delete` on a built-in skill, or a legacy private skill of another member | [`NotFoundError`](#errors) |
 
 The skill takes the key's surface: there is no `surface` argument. `delete` is
 permanent, every version included.
@@ -394,7 +397,7 @@ used), or a `NamedFile` `{ filename, content, mimetype? }` whose `content` is a
 | `listFiles` on a connected source (Google Drive, SharePoint), or an unusable upload permission | [`SDKError`](#errors) |
 
 - `create` makes a drive, uploads each file through a presigned URL, then
-  creates a private drag-and-drop source over it. Files upload one after the
+  creates a drag-and-drop source over it, shared with the organization. Files upload one after the
   other. If a step fails, the source is not created.
 - `source.pid` (a string) goes to every method here. `source.id` (a number)
   goes to `indexedDocuments.sourceIds` in `threadCapabilities`, `messageScope`,
@@ -415,9 +418,9 @@ used), or a `NamedFile` `{ filename, content, mimetype? }` whose `content` is a
 - Only drag-and-drop sources can be created with a key.
 
 Server limits: 100 drives per user (each `create` makes one, and a drive cannot
-be deleted) and 50 files per source. A chat over a source must run with the key
-owner's `userId`. See
-[Sources](/guides/sources#chat-as-the-key-owner).
+be deleted) and 50 files per source. Every member and key can search the source,
+whatever `userId` the client carries. See
+[Sources](/guides/sources#who-can-search-a-source).
 
 ### `client.documents`
 
@@ -653,8 +656,8 @@ forward-compatible. Timestamps are ISO-8601 strings.
   Returned by `agents.list`. `id: string` · `name: string` ·
   `description: string | null` · `capabilities: AgentCapabilities | null`
   (camelCase, the shape you pass) · `managed: boolean` (`true` for built-in
-  agents) · `scope: Scope` · `owner: string` (the `userId` to chat with over the
-  key's sources) · `execution_options` and `memory_namespace` (legacy, use
+  agents) · `scope: Scope` · `owner: string` (who created it, for audit only: `user_...`
+  or `key_...`) · `execution_options` and `memory_namespace` (legacy, use
   `capabilities`).
 </ResponseField>
 
@@ -703,8 +706,9 @@ forward-compatible. Timestamps are ISO-8601 strings.
 </ResponseField>
 
 <ResponseField name="Scope" type="string union">
-  `'private'` (the key owner only) or `'organization'` (every member). Used by
-  agents, skills, and sources.
+  `'organization'` (every member and key) or `'private'` (a legacy resource kept by
+  its creator). New Platform resources are always `'organization'`. Used by agents,
+  skills, and sources.
 </ResponseField>
 
 <ResponseField name="SourceStore" type="string union">

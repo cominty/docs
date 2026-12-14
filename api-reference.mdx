@@ -54,9 +54,11 @@ before the prefix existed has no `sk-cmt-` and keeps working when sent as is.
 | `403` | `Invalid token` | You sent the key in `Authorization`, which is not the key header. Send the same value in `x-cominty-token`. |
 
 <Note>
-  Chat and threads are scoped to one end user via `user_id`. Chat start sends
-  it in the body (`options.user_id`). Thread endpoints send it as a query
-  parameter. The SDKs fill this in from the client, so you never pass it on
+  `user_id` is a tag for your own end user. It groups threads and grants no access:
+  a run uses the access of the member who minted the key. Chat start sends it in the
+  body (`options.user_id`, any string up to 255 characters). `GET /chat` filters on it
+  when you send it as a query parameter, and lists every thread of the organization
+  when you leave it out. The SDKs fill this in from the client, so you never pass it on
   those calls. Memory endpoints may accept `user_id` as an optional query, but
   it does not select a memory namespace. See
   [Memory endpoints](#memory-endpoints).
@@ -259,12 +261,15 @@ SDKs, see [Custom agents](/guides/custom-agents), [Skills](/guides/skills),
 and [Sources](/guides/sources). This section covers what is specific to the
 endpoints.
 
-- Everything a key creates is owned by **the user who created the key**.
-  `owner` on an agent and `created_by` on a source are that user's id, not the
-  key's.
-- A key never sees another member's **private** agents, skills, or drives. A
-  direct read, update, or delete returns **404** `Not Found`, and they are
-  absent from lists.
+- Everything a key creates is **shared with the organization**. `owner` on an agent
+  and `created_by` on a source are the key itself (`key_...`), for audit only: they
+  grant no access. Every member and every key of the organization can read, edit
+  and delete it.
+- Leave `scope` out when you create. `"private"` is rejected with a **422** and a
+  suggestion.
+- A resource that a member created privately **before** this change stays private to
+  that member and to the keys they minted. Other callers get **404** `Not Found`,
+  and it is absent from lists.
 - A key only sees its own product surface. A Platform key does not see agents
   created on the other surface.
 - Send one credential. If `x-cominty-token` is present, an `Authorization`
@@ -283,7 +288,7 @@ plain text `Internal Server Error`, so do not parse that body as JSON.
 
 | Call | Success | Errors |
 | ---- | ------- | ------ |
-| `GET /agents` | **200**, summaries: built-in agents, organization agents, and the key owner's private agents | |
+| `GET /agents` | **200**, summaries: built-in agents, organization agents, and the legacy private agents of the key's minter | |
 | `GET /agents/models` | **200**, a list of `{id, name}` | |
 | `GET /agents/{agent_pid}` | **200**, the full agent | **404** `Not Found`: unknown id, another organization, or another member's private agent |
 | `POST /agents` | **200**, the agent | **422**: invalid body, or `skills.include` names a skill the key cannot read |
@@ -313,7 +318,6 @@ takes `display_name` (1 to 100 characters) and `scope`.
 curl -X POST "https://ds.cominty.com/skills" \
   -H "x-cominty-token: $COMINTY_API_KEY" \
   -F display_name="Release notes" \
-  -F scope=private \
   -F "file=@release-notes.zip;type=application/zip"
 ```
 
@@ -325,7 +329,7 @@ curl -X POST "https://ds.cominty.com/skills" \
 | Missing or invalid frontmatter | **422**, with the reason |
 | Archive over 30 MB | **413** |
 | Two uploads of one skill within the same second | **500**: space them out |
-| `PUT` or `DELETE` on a built-in skill, or on a skill the key owner does not own | **404** `Not Found` |
+| `PUT` or `DELETE` on a built-in skill, or on a legacy private skill of another member | **404** `Not Found` |
 
 `DELETE /skills/{skill_pid}` returns **200** with a `null` body and removes
 every version. Do not send a `surface` field: an API key cannot choose a
@@ -355,7 +359,6 @@ curl -X POST "https://ds.cominty.com/dc/sources" \
   -d '{
     "name": "Product docs",
     "store": "draganddrop",
-    "scope": "private",
     "config": {"drive_id": "'"$DRIVE_ID"'"}
   }'
 ```
@@ -390,15 +393,14 @@ Any other combination returns **400** `Operation is not valid`. An unknown
 | `store` is `googledrive` or `sharepoint` with a `connection_id` | **400** `Store not available for API keys` |
 | `store` is `googledrive` or `sharepoint` without one | **422** |
 | `config.drive_id` is missing or unknown | **400** `Invalid config.drive_id` |
-| A drive or file created by another user | **404** `Not Found` |
-| A 101st drive for one user | **400** `Too many drives`. Drives cannot be deleted. |
+| A drive or file that you cannot read: not attached to a shared source, and created by another key or member | **404** `Not Found` |
+| A 101st drive for one key | **400** `Too many drives`. Drives cannot be deleted. |
 | A 51st file on a drive | **400** `Too many files` or `Too many pending files` |
 
 <Note>
-  A source created with a key is private to the key owner. A chat that searches
-  it must run with the owner's `user_id`, as the agent's `owner` shows. With
-  another `user_id`, the agent's document tool reports that it has no authorized
-  source. See [Sources](/guides/sources#chat-as-the-key-owner).
+  A source created with a key is shared with the organization: every member and key
+  can search it, whatever `user_id` the chat carries. See
+  [Sources](/guides/sources#who-can-search-a-source).
 </Note>
 
 ### Document endpoint

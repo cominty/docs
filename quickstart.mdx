@@ -44,15 +44,15 @@ This guide takes you from install to your first agent response.
     From [platform.cominty.ai](https://platform.cominty.ai), grab two things:
 
     - **API key**, from the **API keys** page.
-    - **User id**, from your avatar → **Profile** (looks like
-      `user_31HPTBuBvX20xlQNAbvxjOxPbKB`).
+    - **User id**: a tag for your own end user, for example your customer id
+      (`customer_42`). It groups threads and grants no access.
 
     Export both so the client picks them up automatically. Treat the API key
     like a password.
 
     ```bash
     export COMINTY_API_KEY="<your API key>"
-    export COMINTY_USER_ID="user_..."
+    export COMINTY_USER_ID="customer_42"
     ```
   </Step>
   <Step title="Send your first message">

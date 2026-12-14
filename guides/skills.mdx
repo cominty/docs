@@ -305,7 +305,6 @@ what the skill does and when to use it.
     curl -X POST "https://ds.cominty.com/skills" \
       -H "x-cominty-token: $COMINTY_API_KEY" \
       -F display_name="Release notes" \
-      -F scope=private \
       -F "file=@release-notes.zip;type=application/zip"
     ```
 
@@ -320,7 +319,7 @@ what the skill does and when to use it.
   "updated_at": "2026-11-04T11:21:54.699485Z",
   "display_name": "Release notes",
   "active": true,
-  "scope": "private",
+  "scope": "organization",
   "source": "custom",
   "frontmatter": {
     "name": "release-notes",
@@ -334,7 +333,9 @@ what the skill does and when to use it.
 ```
 
 - `id` is what an agent's `include` list takes.
-- `scope` is `"private"` (the key owner only, the default) or `"organization"`.
+- `scope` is `"organization"` (every member and key). Leave it out when you create:
+  `"private"` is rejected with a 422. A private skill from before the switch stays
+  with its creator, who can share it once with `"organization"`.
 - `source` is `"custom"` for a skill you uploaded and `"cominty"` for a built-in
   one.
 - `allowed_tools` comes from the space-separated `allowed-tools` field.
@@ -471,8 +472,8 @@ read makes the creation fail with 422. For the other ways to narrow skills, see
 </Tabs>
 
 - `list` returns the built-in Cominty skills (`source` is `"cominty"`, `scope` is
-  null, read-only), the organization skills, and the key owner's skills. A
-  private skill of another member is not there.
+  null, read-only) and the organization skills, plus the private ones the key's
+  minter created before the switch. A private skill of another member is not there.
 - `update` sends only the fields you pass: the display name, `active`, and
   `scope`. Passing none raises `InvalidParams`. With `active` set to false, the
   skill stays, and agents stop using it.
@@ -481,7 +482,7 @@ read makes the creation fail with 422. For the other ways to narrow skills, see
   within a second collide and return 500. Space them out.
 - `delete` is permanent and removes every version. HTTP answers 200 with a
   `null` body.
-- A built-in skill, and a skill the key owner does not own, return 404 when you
+- A built-in skill, and a legacy private skill of another member, return 404 when you
   update it, upload a version of it, or delete it.
 
 ## Limits and errors

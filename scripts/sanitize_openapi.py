@@ -383,10 +383,10 @@ OPERATION_COPY = {
     ("get", "/chat"): {
         "summary": "List threads",
         "description": (
-            "List threads for one end user. An API token requires user_id and "
-            "lists that user's API sessions. limit defaults to 50 and cannot "
-            "exceed 100. page is zero-based. terms is a free-text search of "
-            "at most 10 strings."
+            "List the API threads of the organization. Send user_id to keep "
+            "only the threads tagged with that end user. limit defaults to 50 "
+            "and cannot exceed 100. page is zero-based. terms is a free-text "
+            "search of at most 10 strings."
         ),
     },
     ("get", "/chat/{thread_id}"): {
@@ -470,8 +470,8 @@ OPERATION_COPY = {
         "summary": "List agents",
         "description": (
             "List the built-in agents, the organization agents, and the "
-            "private agents of the user who created the key. A private agent "
-            "of another member is not listed. Items are summaries: they carry "
+            "legacy private agents of the member who created the key. A "
+            "private agent of another member is not listed. Items are summaries: they carry "
             "no instructions and no models. Call GET /agents/{agent_pid} for "
             "the full agent."
         ),
@@ -495,9 +495,9 @@ OPERATION_COPY = {
     ("post", "/agents"): {
         "summary": "Create an agent",
         "description": (
-            "Create a custom agent. The user who created the API key owns it: "
-            "owner is that user's id, not the key's. scope is private (the "
-            "owner only) or organization (every member). Omit model_ids to "
+            "Create a custom agent shared with the organization. owner is "
+            "key_ followed by the id of the key that created it, for audit "
+            "only. Leave scope out: private is rejected with 422. Omit model_ids to "
             "use the organization's default model chain. A capability you "
             "omit gets its default. capabilities.mcp.connections takes the "
             "name values of GET /mcp/manifest, and capabilities.skills.include "
@@ -538,9 +538,9 @@ OPERATION_COPY = {
         "summary": "List skills",
         "description": (
             "List the built-in Cominty skills (source cominty, scope null, "
-            "read-only), the organization skills, and the skills of the user "
-            "who created the key. A private skill of another member is not "
-            "listed."
+            "read-only), the organization skills, and the legacy private "
+            "skills of the member who created the key. A private skill of "
+            "another member is not listed."
         ),
     },
     ("post", "/skills"): {
@@ -561,8 +561,8 @@ OPERATION_COPY = {
         "description": (
             "Rename a skill, turn it on or off, or change its scope. Send only "
             "the fields you want to change. An inactive skill is kept, but "
-            "agents stop using it. A built-in skill and a skill the key owner "
-            "does not own return 404 Not Found."
+            "agents stop using it. A built-in skill and a legacy private skill "
+            "of another member return 404 Not Found."
         ),
     },
     ("post", "/skills/{skill_pid}/versions"): {
@@ -579,24 +579,26 @@ OPERATION_COPY = {
         "summary": "Delete a skill",
         "description": (
             "Delete a skill and every version of it, permanently. Success is "
-            "200 with a null body. A built-in skill, a skill the key owner "
-            "does not own, and a second delete return 404."
+            "200 with a null body. A built-in skill, a legacy private skill of "
+            "another member, and a second delete return 404."
         ),
     },
     ("post", "/drives"): {
         "summary": "Create a drive",
         "description": (
             "Create an empty drive: the container that holds the files of a "
-            "source. The drive belongs to the user who created the key. A user "
-            "has at most 100 drives, and a drive cannot be deleted. The 101st "
-            "returns 400 Too many drives."
+            "source. The drive belongs to the key that created it until a "
+            "shared source indexes it. A key has at most 100 drives, and a "
+            "drive cannot be deleted. The 101st returns 400 Too many drives."
         ),
     },
     ("get", "/drives/{drive_pid}"): {
         "summary": "Get a drive",
         "description": (
-            "Fetch a drive and its files. A drive created by another user "
-            "returns 404 Not Found, even in the same organization."
+            "Fetch a drive and its files. The drive of a shared source is "
+            "readable by everyone in the organization. A drive that is not "
+            "attached to a shared source and was created by another key or "
+            "member returns 404 Not Found."
         ),
     },
     ("get", "/drives/{drive_pid}/upload"): {
@@ -624,8 +626,8 @@ OPERATION_COPY = {
         "description": (
             "Returns a presigned download URL as a JSON string, not the file "
             "bytes. The URL expires after 5 minutes: fetch it right away, and "
-            "do not send x-cominty-token to the storage host. A file created "
-            "by another user returns 404 Not Found."
+            "do not send x-cominty-token to the storage host. A file of a "
+            "drive you cannot read returns 404 Not Found."
         ),
     },
     ("delete", "/files/{file_pid}"): {
@@ -640,8 +642,9 @@ OPERATION_COPY = {
     ("get", "/dc/sources"): {
         "summary": "List sources",
         "description": (
-            "List the sources created by the key's user, plus the "
-            "organization-scoped sources. Archived sources are included. Pass "
+            "List the organization sources, plus the legacy private sources "
+            "of the member who created the key. Archived sources are "
+            "included. Pass "
             "archived to keep only the archived ones (true) or to hide them "
             "(false). A source has two ids: id is a number, the one "
             "capabilities take in source_ids. pid is a string, the one every "
@@ -658,14 +661,15 @@ OPERATION_COPY = {
             "synced before you search it. googledrive and sharepoint need the "
             "console's OAuth flow and return 400 Store not available for API "
             "keys. A missing or unknown drive returns 400 Invalid "
-            "config.drive_id. The source is private to the key's user."
+            "config.drive_id. The source is shared with the organization."
         ),
     },
     ("put", "/dc/sources/{source_pid}"): {
         "summary": "Rename a source",
         "description": (
-            "Rename a source. The drive of a drag-and-drop source cannot "
-            "change."
+            "Rename a source, or send scope organization to share a legacy "
+            "private source with the organization: it cannot go back. The "
+            "drive of a drag-and-drop source cannot change."
         ),
     },
     ("put", "/dc/sources/{source_pid}/status"): {
@@ -693,7 +697,8 @@ OPERATION_COPY = {
 
 PARAM_COPY = {
     ("get", "/chat", "user_id"): (
-        "End user whose threads to list. Required for an API token."
+        "End-user tag to filter on. Leave it out to list every API thread of "
+        "the organization."
     ),
     ("get", "/chat", "platform"): (
         "Product surface of the threads. An API token always lists api "
@@ -856,8 +861,9 @@ FIELD_COPY = {
     ),
     ("StartChatOptions", "agent_id"): "Agent that runs this thread.",
     ("StartChatOptions", "user_id"): (
-        "End user the thread belongs to. Required for an API token. This does "
-        "not select the memory namespace."
+        "Tag of your end user, 1 to 255 characters, such as customer_42. "
+        "Required for an API token. It groups threads and never gives access "
+        "to resources. This does not select the memory namespace."
     ),
     ("StartChatOptions", "memory_namespace"): (
         "Deprecated. Use capabilities.memory instead. Cannot be sent together "
@@ -980,8 +986,8 @@ FIELD_COPY = {
         "Added to the agent's system prompt. At most 30000 characters."
     ),
     ("AgentIn", "scope"): (
-        "private: only the owner sees the agent. organization: every member "
-        "does. Defaults to private."
+        "Leave it out: the agent is shared with the organization. private is "
+        "rejected with a 422."
     ),
     ("AgentIn", "capabilities"): (
         "What the agent can use. A capability you omit gets its default. "
@@ -1007,7 +1013,10 @@ FIELD_COPY = {
     ("AgentUpdate", "instructions"): (
         "New instructions, at most 30000 characters. null clears them."
     ),
-    ("AgentUpdate", "scope"): "private or organization.",
+    ("AgentUpdate", "scope"): (
+        "Send organization to share a legacy private agent with the "
+        "organization. It cannot go back to private."
+    ),
     ("AgentUpdate", "capabilities"): (
         "Merged capability by capability: each one you send replaces the "
         "stored one, the others stay. null clears them all."
@@ -1033,7 +1042,8 @@ FIELD_COPY = {
         "top-level folder."
     ),
     ("Body_add_skill_skills_post", "scope"): (
-        "private (the key's user only) or organization. Defaults to private."
+        "Leave it out: the skill is shared with the organization. private is "
+        "rejected with a 422."
     ),
     ("Body_add_skill_version_skills__skill_pid__versions_post", "file"): (
         "Zip archive of at most 30 MB, with the same layouts as POST /skills."
@@ -1042,7 +1052,10 @@ FIELD_COPY = {
     ("SkillUpdate", "active"): (
         "false keeps the skill but agents stop using it."
     ),
-    ("SkillUpdate", "scope"): "private or organization.",
+    ("SkillUpdate", "scope"): (
+        "Send organization to share a legacy private skill with the "
+        "organization. It cannot go back to private."
+    ),
     ("SkillOut", "scope"): "null for a built-in skill.",
     ("SkillOut", "source"): (
         "cominty for a built-in, read-only skill. custom for one you uploaded."
@@ -1070,13 +1083,18 @@ FIELD_COPY = {
         "Send drive_id: the id of a drive you created with POST /drives."
     ),
     ("ConnectionLessSourceIn", "scope"): (
-        "private (the key's user only) or organization."
+        "Leave it out: the source is shared with the organization. private is "
+        "rejected with a 422."
     ),
     ("SourceWithConnectionIn", "store"): (
         "Not available with an API key: it returns 400 Store not available "
         "for API keys."
     ),
     ("SourceUpdate", "name"): "New name of the source.",
+    ("SourceUpdate", "scope"): (
+        "Send organization to share a legacy private source with the "
+        "organization. It cannot go back to private."
+    ),
     ("SourceUpdate", "connection_id"): (
         "Not used with a drag-and-drop source."
     ),

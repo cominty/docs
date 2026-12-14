@@ -511,14 +511,12 @@ To upload a whole folder, the example script walks it with `readdir`. See
 ## Search your own files
 
 `sources.create` turns files into an indexed source in one call. Wait for it to
-be `synced`, then give its `id` to an agent. The chat must run with the key
-owner's `userId`, which is `agent.owner`.
+be `synced`, then give its `id` to an agent. Every member and key of the
+organization can search it, whatever `userId` the client carries.
 
 ```ts
 import { readdir, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { Cominty } from '@cominty-ai/sdk'
-
 const files = await Promise.all(
     (await readdir('docs')).map(async (name) => new File([await readFile(join('docs', name))], name)),
 )
@@ -534,8 +532,7 @@ const agent = await client.agents.create({
     },
 })
 
-const ownerClient = new Cominty({ userId: agent.owner })
-const run = await ownerClient.chat.start({ agentId: agent.id, message: 'What is the code word?' })
+const run = await client.chat.start({ agentId: agent.id, message: 'What is the code word?' })
 const message = await run.result()
 console.log(message.content)
 ```

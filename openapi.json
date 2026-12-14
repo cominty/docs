@@ -76,7 +76,7 @@
             }
           }
         },
-        "description": "List the sources created by the key's user, plus the organization-scoped sources. Archived sources are included. Pass archived to keep only the archived ones (true) or to hide them (false). A source has two ids: id is a number, the one capabilities take in source_ids. pid is a string, the one every path takes."
+        "description": "List the organization sources, plus the legacy private sources of the member who created the key. Archived sources are included. Pass archived to keep only the archived ones (true) or to hide them (false). A source has two ids: id is a number, the one capabilities take in source_ids. pid is a string, the one every path takes."
       },
       "post": {
         "tags": [
@@ -118,7 +118,7 @@
             }
           }
         },
-        "description": "Index the files of a drive as a source. With an API key, store must be draganddrop and config.drive_id is the id of a drive you created. The first sync starts at once: the response has status pending or syncing. Poll GET /dc/sources until the status is synced before you search it. googledrive and sharepoint need the console's OAuth flow and return 400 Store not available for API keys. A missing or unknown drive returns 400 Invalid config.drive_id. The source is private to the key's user."
+        "description": "Index the files of a drive as a source. With an API key, store must be draganddrop and config.drive_id is the id of a drive you created. The first sync starts at once: the response has status pending or syncing. Poll GET /dc/sources until the status is synced before you search it. googledrive and sharepoint need the console's OAuth flow and return 400 Store not available for API keys. A missing or unknown drive returns 400 Invalid config.drive_id. The source is shared with the organization."
       }
     },
     "/dc/sources/{source_pid}": {
@@ -173,7 +173,7 @@
             }
           }
         },
-        "description": "Rename a source. The drive of a drag-and-drop source cannot change."
+        "description": "Rename a source, or send scope organization to share a legacy private source with the organization: it cannot go back. The drive of a drag-and-drop source cannot change."
       }
     },
     "/dc/sources/{source_pid}/status": {
@@ -323,7 +323,7 @@
             }
           }
         },
-        "description": "Fetch a drive and its files. A drive created by another user returns 404 Not Found, even in the same organization."
+        "description": "Fetch a drive and its files. The drive of a shared source is readable by everyone in the organization. A drive that is not attached to a shared source and was created by another key or member returns 404 Not Found."
       }
     },
     "/drives": {
@@ -356,7 +356,7 @@
             }
           }
         },
-        "description": "Create an empty drive: the container that holds the files of a source. The drive belongs to the user who created the key. A user has at most 100 drives, and a drive cannot be deleted. The 101st returns 400 Too many drives."
+        "description": "Create an empty drive: the container that holds the files of a source. The drive belongs to the key that created it until a shared source indexes it. A key has at most 100 drives, and a drive cannot be deleted. The 101st returns 400 Too many drives."
       }
     },
     "/drives/{drive_pid}/upload": {
@@ -509,7 +509,7 @@
             }
           }
         },
-        "description": "Returns a presigned download URL as a JSON string, not the file bytes. The URL expires after 5 minutes: fetch it right away, and do not send x-cominty-token to the storage host. A file created by another user returns 404 Not Found."
+        "description": "Returns a presigned download URL as a JSON string, not the file bytes. The URL expires after 5 minutes: fetch it right away, and do not send x-cominty-token to the storage host. A file of a drive you cannot read returns 404 Not Found."
       },
       "delete": {
         "tags": [
@@ -621,7 +621,7 @@
             }
           }
         },
-        "description": "List the built-in agents, the organization agents, and the private agents of the user who created the key. A private agent of another member is not listed. Items are summaries: they carry no instructions and no models. Call GET /agents/{agent_pid} for the full agent."
+        "description": "List the built-in agents, the organization agents, and the legacy private agents of the member who created the key. A private agent of another member is not listed. Items are summaries: they carry no instructions and no models. Call GET /agents/{agent_pid} for the full agent."
       },
       "post": {
         "tags": [
@@ -662,7 +662,7 @@
             }
           }
         },
-        "description": "Create a custom agent. The user who created the API key owns it: owner is that user's id, not the key's. scope is private (the owner only) or organization (every member). Omit model_ids to use the organization's default model chain. A capability you omit gets its default. capabilities.mcp.connections takes the name values of GET /mcp/manifest, and capabilities.skills.include takes skill ids (an id the key cannot read returns 422). Legacy fields are deprecated: use capabilities instead."
+        "description": "Create a custom agent shared with the organization. owner is key_ followed by the id of the key that created it, for audit only. Leave scope out: private is rejected with 422. Omit model_ids to use the organization's default model chain. A capability you omit gets its default. capabilities.mcp.connections takes the name values of GET /mcp/manifest, and capabilities.skills.include takes skill ids (an id the key cannot read returns 422). Legacy fields are deprecated: use capabilities instead."
       }
     },
     "/agents/models": {
@@ -1083,7 +1083,7 @@
           "chat"
         ],
         "summary": "List threads",
-        "description": "List threads for one end user. An API token requires user_id and lists that user's API sessions. limit defaults to 50 and cannot exceed 100. page is zero-based. terms is a free-text search of at most 10 strings.",
+        "description": "List the API threads of the organization. Send user_id to keep only the threads tagged with that end user. limit defaults to 50 and cannot exceed 100. page is zero-based. terms is a free-text search of at most 10 strings.",
         "operationId": "get_threads_chat_get",
         "parameters": [
           {
@@ -1101,7 +1101,7 @@
               ],
               "title": "User Id"
             },
-            "description": "End user whose threads to list. Required for an API token."
+            "description": "End-user tag to filter on. Leave it out to list every API thread of the organization."
           },
           {
             "name": "platform",
@@ -2024,7 +2024,7 @@
             }
           }
         },
-        "description": "List the built-in Cominty skills (source cominty, scope null, read-only), the organization skills, and the skills of the user who created the key. A private skill of another member is not listed."
+        "description": "List the built-in Cominty skills (source cominty, scope null, read-only), the organization skills, and the legacy private skills of the member who created the key. A private skill of another member is not listed."
       },
       "post": {
         "tags": [
@@ -2121,7 +2121,7 @@
             }
           }
         },
-        "description": "Rename a skill, turn it on or off, or change its scope. Send only the fields you want to change. An inactive skill is kept, but agents stop using it. A built-in skill and a skill the key owner does not own return 404 Not Found."
+        "description": "Rename a skill, turn it on or off, or change its scope. Send only the fields you want to change. An inactive skill is kept, but agents stop using it. A built-in skill and a legacy private skill of another member return 404 Not Found."
       },
       "delete": {
         "tags": [
@@ -2164,7 +2164,7 @@
             }
           }
         },
-        "description": "Delete a skill and every version of it, permanently. Success is 200 with a null body. A built-in skill, a skill the key owner does not own, and a second delete return 404."
+        "description": "Delete a skill and every version of it, permanently. Success is 200 with a null body. A built-in skill, a legacy private skill of another member, and a second delete return 404."
       }
     },
     "/skills/{skill_pid}/versions": {
@@ -2426,8 +2426,7 @@
           },
           "scope": {
             "$ref": "#/components/schemas/Scope",
-            "default": "private",
-            "description": "private: only the owner sees the agent. organization: every member does. Defaults to private."
+            "description": "Leave it out: the agent is shared with the organization. private is rejected with a 422."
           },
           "capabilities": {
             "anyOf": [
@@ -2638,15 +2637,8 @@
             "description": "New instructions, at most 30000 characters. null clears them."
           },
           "scope": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/Scope"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "private or organization."
+            "$ref": "#/components/schemas/Scope",
+            "description": "Send organization to share a legacy private agent with the organization. It cannot go back to private."
           },
           "capabilities": {
             "anyOf": [
@@ -2831,8 +2823,7 @@
                 "type": "null"
               }
             ],
-            "default": "private",
-            "description": "private (the key's user only) or organization. Defaults to private."
+            "description": "Leave it out: the skill is shared with the organization. private is rejected with a 422."
           }
         },
         "type": "object",
@@ -3097,15 +3088,14 @@
           },
           "scope": {
             "$ref": "#/components/schemas/Scope",
-            "description": "private (the key's user only) or organization."
+            "description": "Leave it out: the source is shared with the organization. private is rejected with a 422."
           }
         },
         "additionalProperties": false,
         "type": "object",
         "required": [
           "store",
-          "config",
-          "scope"
+          "config"
         ],
         "title": "ConnectionLessSourceIn"
       },
@@ -6259,15 +6249,8 @@
             "description": "false keeps the skill but agents stop using it."
           },
           "scope": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/Scope"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "private or organization."
+            "$ref": "#/components/schemas/Scope",
+            "description": "Send organization to share a legacy private skill with the organization. It cannot go back to private."
           }
         },
         "additionalProperties": false,
@@ -6429,6 +6412,10 @@
             "type": "object",
             "title": "Config",
             "description": "Not used with a drag-and-drop source: its drive cannot change."
+          },
+          "scope": {
+            "$ref": "#/components/schemas/Scope",
+            "description": "Send organization to share a legacy private source with the organization. It cannot go back to private."
           }
         },
         "additionalProperties": false,
@@ -6475,8 +6462,7 @@
         "required": [
           "connection_id",
           "store",
-          "config",
-          "scope"
+          "config"
         ],
         "title": "SourceWithConnectionIn"
       },
@@ -6537,7 +6523,7 @@
               }
             ],
             "title": "User Id",
-            "description": "End user the thread belongs to. Required for an API token. This does not select the memory namespace."
+            "description": "Tag of your end user, 1 to 255 characters, such as customer_42. Required for an API token. It groups threads and never gives access to resources. This does not select the memory namespace."
           },
           "max_steps": {
             "type": "integer",

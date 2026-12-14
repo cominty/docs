@@ -504,8 +504,8 @@ See [Skills](/guides/skills) for the folder layout and the versions.
 ## Search your own files
 
 `sources.create` turns local files into an indexed source in one call. Wait for
-it to be `synced`, then give its `id` to an agent. The chat must run with the
-key owner's `user_id`, which is `agent.owner`.
+it to be `synced`, then give its `id` to an agent. Every member and key of the
+organization can search it, whatever `user_id` the client carries.
 
 ```python
 from pathlib import Path
@@ -527,9 +527,8 @@ agent = await client.agents.create(
         ),
     ),
 )
-async with AsyncCominty(user_id=agent.owner) as owner_client:
-    run = await owner_client.chat.start(agent_id=agent.id, message="What is the code word?")
-    message = await run.result()
+run = await client.chat.start(agent_id=agent.id, message="What is the code word?")
+message = await run.result()
 print(message.content)
 ```
 

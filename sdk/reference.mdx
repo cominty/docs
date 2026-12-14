@@ -19,8 +19,9 @@ AsyncCominty(
 )
 ```
 
-- `user_id` is mandatory, validated at construction (`^user_[A-Za-z0-9]{20,}$`).
-  Chat and thread requests send it. Memory requests do not. Resource methods
+- `user_id` is mandatory, an end-user tag of 1 to 255 characters without leading or
+  trailing spaces (your own customer id, for example). It groups threads and grants
+  no access. Chat and thread requests send it. Memory requests do not. Resource methods
   never take `user_id`.
 - Use it as an async context manager (`async with`) or call `await client.close()`.
 - Properties: `client.user_id`, `client.base_url`.
@@ -171,12 +172,13 @@ except InvalidParams as exc:
 
 ### `client.threads`
 
-Scoped to the client's `user_id` automatically. `thread_id` accepts a `str` or a
+`list` returns the threads tagged with the client's `user_id`, or every thread of
+the organization with `all_users=True`. `thread_id` accepts a `str` or a
 `uuid.UUID`.
 
 | Method    | Signature | Returns |
 | --------- | --------- | ------- |
-| `list`    | `list(*, limit=50, page=0, terms=None)` | `list[ThreadSummary]` |
+| `list`    | `list(*, limit=50, page=0, terms=None, all_users=False)` | `list[ThreadSummary]` |
 | `get`     | `get(thread_id)` | `Thread` (full history) |
 | `update`  | `update(thread_id, *, name=None, starred=None)` | `ThreadSummary` |
 | `archive` | `archive(thread_id)` | `None` |
@@ -283,7 +285,7 @@ Manages custom agents and their model chain. Concepts:
 | `list` | `list()` | `list[AgentSummaryOut]` |
 | `list_models` | `list_models()` | `list[LLMModelSummaryOut]` |
 | `get` | `get(agent_id)` | `AgentOut` |
-| `create` | `create(*, name, description=None, instructions=None, scope="private", capabilities=None, allow_execution_options_override=False, model_ids=None)` | `AgentOut` |
+| `create` | `create(*, name, description=None, instructions=None, scope=None, capabilities=None, allow_execution_options_override=False, model_ids=None)` | `AgentOut` |
 | `update` | `update(agent_id, *, name=..., description=..., instructions=..., scope=..., capabilities=..., allow_execution_options_override=...)` | `AgentOut` |
 | `set_models` | `set_models(agent_id, *, model_ids)` | `AgentOut` |
 | `delete` | `delete(agent_id)` | `None` |
@@ -297,8 +299,9 @@ Manages custom agents and their model chain. Concepts:
 | Unknown agent, a built-in agent, an agent of another organization, or another member's private agent | [`NotFoundError`](#exceptions), `detail` `Not Found` |
 | `set_models` with an unknown model id | [`NotFoundError`](#exceptions), `detail` `Bad model_ids` |
 
-- `scope` is `"private"` (the key owner only) or `"organization"` (every
-  member). The type is `Scope`.
+- `scope` is `"organization"` (every member and key). Leave it out on `create`:
+  `"private"` is rejected (422). A legacy private agent stays with its creator,
+  who can share it once. The type is `Scope`.
 - `update` is partial: only the arguments you pass are sent. A `capabilities`
   object is merged capability by capability: each one you pass replaces the
   stored one, the others stay.
@@ -307,8 +310,8 @@ Manages custom agents and their model chain. Concepts:
 - On a built-in agent (`managed` is `True`), `set_models` changes the chain of the
   whole organization for that agent. `update` and `delete` raise
   `NotFoundError`.
-- `list()` returns the built-in agents, the organization agents, and the key
-  owner's private agents. It returns `AgentSummaryOut`: no `instructions`, no
+- `list()` returns the built-in agents, the organization agents, and the legacy
+  private agents of the key's minter. It returns `AgentSummaryOut`: no `instructions`, no
   `models`. Call `get` for the full `AgentOut`.
 - The legacy `execution_options` and `memory_namespace` are not exposed. Use
   `capabilities` (`capabilities.memory` sets the namespace).
@@ -323,7 +326,7 @@ Manages custom skills. Concepts: [Skills](/guides/skills).
 | Method | Signature | Returns |
 | ------ | --------- | ------- |
 | `list` | `list()` | `list[SkillOut]` |
-| `create` | `create(file, *, display_name, scope="private")` | `SkillOut` |
+| `create` | `create(file, *, display_name, scope=None)` | `SkillOut` |
 | `update` | `update(skill_id, *, display_name=None, active=None, scope=None)` | `SkillOut` |
 | `upload_version` | `upload_version(skill_id, file)` | `SkillOut` |
 | `delete` | `delete(skill_id)` | `None` |
@@ -336,7 +339,7 @@ Manages custom skills. Concepts: [Skills](/guides/skills).
 | The zip layout or the frontmatter is wrong | [`APIError`](#exceptions) (422), `detail` starts with `Invalid zip structure.` for a layout |
 | The archive is too large for the server | [`APIError`](#exceptions) (413) |
 | Two uploads of one skill within one second | [`APIError`](#exceptions) (500) |
-| `update`, `upload_version`, or `delete` on a built-in skill, or one the key owner does not own | [`NotFoundError`](#exceptions) |
+| `update`, `upload_version`, or `delete` on a built-in skill, or a legacy private skill of another member | [`NotFoundError`](#exceptions) |
 
 `file` is a folder `Path` (zipped in memory, `SKILL.md` at its root, entries
 starting with `.` skipped), a `.zip` `Path`, or `bytes` (a zip archive). The
@@ -375,7 +378,7 @@ Turns local files into an indexed document source. Concepts:
 | An unusable upload permission | [`SDKError`](#exceptions) |
 
 - `create` makes a drive, uploads each file through a presigned URL, then creates
-  a private drag-and-drop source over it. Files upload one after the other, and
+  a drag-and-drop source over it, shared with the organization. Files upload one after the other, and
   the mimetype is guessed from the extension (`application/octet-stream`
   otherwise).
 - `files` is one file `Path`, a folder `Path` (its top-level files, hidden files
@@ -396,9 +399,9 @@ Turns local files into an indexed document source. Concepts:
 - Only drag-and-drop sources can be created with a key.
 
 Server limits: 100 drives per user (each `create` makes one, and a drive cannot
-be deleted) and 50 files per source. A chat over a source must run with the key
-owner's `user_id`. See
-[Sources](/guides/sources#chat-as-the-key-owner).
+be deleted) and 50 files per source. Every member and key can search the source,
+whatever `user_id` the client carries. See
+[Sources](/guides/sources#who-can-search-a-source).
 
 ▶ [`examples/15_sources.py`](https://github.com/cominty/python-sdk/blob/main/examples/15_sources.py)
 
@@ -554,7 +557,7 @@ unknown fields, so they are forward-compatible.
   Returned by `agents.list`. `id: str` · `name: str` · `description: str | None` ·
   `capabilities: AgentCapabilities | None` · `memory_namespace: str | None` ·
   `managed: bool` (`True` for built-in agents) · `scope: Scope` ·
-  `owner: str` (the `user_id` to chat with over the key's sources) ·
+  `owner: str` (who created it, for audit only: `user_...` or `key_...`) ·
   `execution_options: dict | None` (legacy). Capabilities the SDK does not know
   yet are left out.
 </ResponseField>
@@ -607,8 +610,9 @@ unknown fields, so they are forward-compatible.
 </ResponseField>
 
 <ResponseField name="Scope" type="Literal">
-  `"private"` (the key owner only) or `"organization"` (every member). Used by
-  agents, skills, and sources.
+  `"organization"` (every member and key) or `"private"` (a legacy resource kept by
+  its creator). New Platform resources are always `"organization"`. Used by agents,
+  skills, and sources.
 </ResponseField>
 
 <ResponseField name="SkillSource" type="enum">
