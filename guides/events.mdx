@@ -1,15 +1,17 @@
 ---
 title: "Stream events"
-description: "What an agent streams while it works: tool inputs and outputs, costs, duration, and truncation"
+description: "What an agent streams while it works: the reply as it is written, tool inputs and outputs, costs, duration, and truncation"
 ---
 
 While an agent runs, its message streams **events**. They show what the agent is
-doing: each model call, each tool it calls with its arguments and its output,
-and what each step cost. At the end, the cost and the duration of the whole run
+doing: each model call, the text of the reply as the model writes it, each tool
+it calls with its arguments and its output, and what each step cost. At the
+end, the cost and the duration of the whole run
 are kept on the message, so you can read them again after the stream is gone.
 
-This page explains what each event holds, how to read a tool status, how costs
-add up, and what is cut before it reaches you. The calls that read events are
+This page explains what each event holds, how to show the reply as it is
+written, how to read a tool status, how costs add up, and what is cut before it
+reaches you. The calls that read events are
 the same on every surface.
 
 <Tabs>
@@ -68,7 +70,7 @@ Every event has the same envelope:
 | `id` | The position in the stream. Send it back as `Last-Event-ID` to resume without replaying events. |
 | `correlation_id` | The same number on the `running` event and on the `success` or `error` event of one call. Use it to match them. |
 | `at` | The time of the event, in UTC. |
-| `name` | `llm`, `intermediary_update`, `tool_call`, `result`, and a few others. |
+| `name` | `llm`, `intermediary_update`, `text_delta`, `tool_call`, `result`, and a few others. |
 | `status` | `running`, `success`, or `error`. |
 | `data` | The content of the event. |
 
@@ -118,6 +120,88 @@ and that is not a free call.
 
 The text the model wrote before it called its tools. `data` has `message` and
 `truncated`.
+
+### `text_delta`
+
+A piece of the text that a model call is writing. It streams only when you ask
+for it, and its `status` is always `running`. `data` has `text`, the new piece.
+The stream sends at most one `text_delta` every 250 ms for each model call.
+
+`correlation_id` is the one of the `llm` event of the call that wrote the text.
+The deltas of a call arrive before its `llm` event with a final status.
+
+```json
+{
+  "name": "text_delta",
+  "status": "running",
+  "correlation_id": 3,
+  "data": {"text": "The export finished and "}
+}
+```
+
+Not all of this text ends up in the reply. A model can write a few words before
+it calls a tool: they are streamed, then close as an `intermediary_update`. A
+model call can also fail after it started writing, and the next attempt writes
+the reply again.
+
+So keep the text of the latest model call only. Start over when a newer call
+writes, and drop the text when its call fails (an `llm` event with the status
+`error`) or closes as an `intermediary_update`. Ignore deltas of an older call,
+and of a call whose text you dropped. When the stream ends, show the assistant
+message `content` instead: that is the reply.
+
+The SDKs do this in `LiveReply`. Pass it every event and read `text`, which is
+empty while nothing is being written.
+
+<Tabs>
+  <Tab title="Python SDK">
+    ```python
+    from cominty_sdk import LiveReply
+
+    live = LiveReply()
+    run = await client.chat.start(
+        agent_id=AGENT_ID, message="Research X and summarize.", text_deltas=True
+    )
+    async for event in run:
+        live.apply(event)
+        print(live.text)
+    print(await run.text())
+    ```
+  </Tab>
+  <Tab title="JavaScript SDK">
+    ```ts
+    import { LiveReply } from '@cominty-ai/sdk'
+
+    const live = new LiveReply()
+    const run = await client.chat.start({
+        agentId: AGENT_ID,
+        message: 'Research X and summarize.',
+        textDeltas: true,
+    })
+    for await (const event of run) {
+        live.apply(event)
+        console.log(live.text)
+    }
+    console.log(await run.text())
+    ```
+  </Tab>
+  <Tab title="HTTP">
+    ```bash
+    curl -N "https://ds.cominty.com/chat/messages/$MESSAGE_ID/stream?text_deltas=true" \
+      -H "x-cominty-token: $COMINTY_API_KEY"
+    ```
+
+    Without `text_deltas=true`, the stream never sends a `text_delta`.
+  </Tab>
+</Tabs>
+
+A `text_delta` is never stored with the message. After the run, `events` holds
+none, and the reply is only in `content`.
+
+To resume a broken stream, send the `id` of the last event you received as
+`Last-Event-ID`, and set `text_deltas=true` again. The stream skips the deltas
+you already have. In the SDKs, pass `last_event_id` (Python) or `lastEventId`
+(JavaScript) to `chat.stream`, with the same opt-in.
 
 ### `tool_call`
 
@@ -508,7 +592,8 @@ text says where the rest was saved. Read the two signals separately:
 The events are kept with the message. `GET /chat/{thread_id}` returns every
 message with its `events`: the same payloads as the stream, with the same new
 fields, without `result`. The reply, the files, and the questions of the agent
-are on the message itself.
+are on the message itself. A `text_delta` is not stored either: the events of a
+finished message hold none.
 
 <Tabs>
   <Tab title="Python SDK">
