@@ -748,7 +748,7 @@ Every event has `id: str`, `correlation_id: int`, `at: datetime`,
 | `LlmStep` | `llm` | `description`, `model`, `truncated`, `cost?` (`LlmCallCost`, on `success`) |
 | `IntermediaryUpdate` | `intermediary_update` | `message`, `truncated` |
 | `TextDelta` | `text_delta` | `text` (only with `text_deltas=True`, never stored in `Message.events`) |
-| `ToolCall` | `tool_call` | `name`, `description`, `arguments?`, `truncated`, `meta_arguments?` (while `running`), `message?` (on `success`), `error?` (on `error`), `cost?` (`ToolCallCost`, paid tools only) |
+| `ToolCall` | `tool_call` | `name`, `description` (deprecated, always empty), `arguments?`, `truncated`, `meta_arguments?` (while `running`), `message?` (on `success`), `error?` (on `error`), `cost?` (`ToolCallCost`, paid tools only) |
 | `Result` | `result` | `reply`, `files`, `questions?`, `metadata?`, `cost`, `duration_ms?` |
 | `UnknownEvent` | *(any new name)* | `data: dict | None` (forward-compatible) |
 

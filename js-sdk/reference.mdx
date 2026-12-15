@@ -832,7 +832,7 @@ rather than comparing strings.
 | `LlmEvent` | `llm` | `description`, `model`, `error?`, `truncated?`, `cost?` (`LlmCallCost`, on `success`) |
 | `IntermediaryUpdateEvent` | `intermediary_update` | `message`, `truncated?` |
 | `TextDeltaEvent` | `text_delta` | `text` (only with `textDeltas: true`, never stored in `Message.events`) |
-| `ToolCallEvent` | `tool_call` | `name`, `description`, `truncated?`, `arguments?`, `meta_arguments?` (while `running`), `message?` (on `success`), `error?`, `cost?` (`ToolCallCost`, paid tools only) |
+| `ToolCallEvent` | `tool_call` | `name`, `description` (deprecated, always empty), `truncated?`, `arguments?`, `meta_arguments?` (while `running`), `message?` (on `success`), `error?`, `cost?` (`ToolCallCost`, paid tools only) |
 | `ResultEvent` | `result` | `reply`, `files`, `questions?`, `metadata?`, `cost`, `duration_ms?` |
 | `UnknownEvent` | *(any new name)* | `data` (forward-compatible) |
 

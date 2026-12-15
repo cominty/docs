@@ -425,7 +425,7 @@ From the ENG-1154 interface doc and the worker (`middlewares/streaming`,
   raised (sandbox down, harness failure), and `error` is then always
   `Unexpected error while running the tool`.
 - `cost.total` of the message is the amount to bill. Per-call costs are for
-  display and can sum to a little less (thread titles and tool descriptions emit
+  display and can sum to a little less (thread titles emit
   no event). Amounts are decimal strings. A cancelled run is billed. A failed run
   is not. `cached_tokens` is deprecated.
 - The cut only applies to the copy sent to the client. The agent gets everything.
