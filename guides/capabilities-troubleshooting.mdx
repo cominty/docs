@@ -308,9 +308,15 @@ In the JavaScript SDK, `threadCapabilities` on `chat.send` throws
 
 ### Trying to change capabilities on `chat.send`
 
-The thread's capabilities are frozen when it starts. `chat.send` only accepts
+The thread's capabilities are set when it starts. `chat.send` only accepts
 a message scope, which narrows one message. To use other capabilities, start a
 new thread.
+
+### Passing another agent on `chat.send`
+
+The thread then has the capabilities and the memory of that agent, not the ones
+you passed to `chat.start`. Leave the agent id out to go on with the thread as it
+is. See [The agent of a follow-up](/guides/capabilities#the-agent-of-a-follow-up).
 
 ### Using old and new fields together
 

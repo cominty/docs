@@ -186,7 +186,7 @@ section covers what is specific to the endpoints.
 
 | Field | Endpoint | Lasts |
 | ----- | -------- | ----- |
-| `options.capabilities` | `POST /chat` | The whole thread. Frozen at start. |
+| `options.capabilities` | `POST /chat` | The thread, until [another agent](/guides/capabilities#the-agent-of-a-follow-up) takes it over |
 | `message.scope` | `POST /chat` and `POST /chat/{thread_id}` | One message |
 
 ```bash
@@ -222,7 +222,11 @@ curl -X POST "https://ds.cominty.com/chat" \
   `skills` and `memory` keys return 422.
 - A scope can only narrow. It must stay inside the thread's list.
 - `options.capabilities` on `POST /chat/{thread_id}` returns 422. The OpenAPI
-  schema lists the field there, but a follow-up cannot change the thread.
+  schema lists the field there, but only the start of a thread takes it.
+- `options.agent_id` is required on `POST /chat` and optional on
+  `POST /chat/{thread_id}`. Left out (`"options": {}`), the thread goes on with
+  its agent, its capabilities, and its memory. Another agent brings its own. See
+  [The agent of a follow-up](/guides/capabilities#the-agent-of-a-follow-up).
 - The thread's capabilities are not returned by any endpoint.
 
 | Thread activation | `enabled: true` | `enabled: false` | No scope |

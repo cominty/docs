@@ -307,9 +307,9 @@ OPERATION_COPY = {
             "Start a conversation and post the first message. The response is "
             "the full thread. Send options.agent_id and options.user_id. "
             "options.capabilities overrides some of the agent's capabilities "
-            "for the whole life of the thread, memory included. Each "
-            "capability you send replaces the agent's value entirely, and the "
-            "others keep the agent's value. message.scope turns a capability "
+            "for this thread, memory included, until another agent takes it "
+            "over. Each capability you send replaces the agent's value "
+            "entirely, and the others keep the agent's value. message.scope turns a capability "
             "on or off, or narrows its allowlist, for this first message only. "
             "Omit options.capabilities and the thread follows the agent. "
             "options.max_steps caps the tool rounds of the first assistant "
@@ -324,7 +324,9 @@ OPERATION_COPY = {
             "capabilities for this message only: it can turn one off, or "
             "shrink an allowlist, but never widen them. options.capabilities "
             "is rejected with 422: the thread's capabilities, memory included, "
-            "were frozen when it started. options.max_steps caps the tool "
+            "are set when it starts. Leave options.agent_id out to go on with "
+            "the thread's agent. Another agent takes the thread over with its "
+            "own capabilities and memory. options.max_steps caps the tool "
             "rounds of this message only. Omit it and the server default "
             "applies again, not the value of the previous message."
         ),
@@ -864,16 +866,16 @@ FIELD_COPY = {
         "with capabilities (422). At most 128 characters."
     ),
     ("StartChatOptions", "capabilities"): (
-        "Overrides some of the agent's capabilities for the whole life of the "
-        "thread. Each capability you send replaces the agent's value "
+        "Overrides some of the agent's capabilities for this thread, until "
+        "another agent takes it over. Each capability you send replaces the agent's value "
         "entirely, so an omitted filter goes back to \"*\". Capabilities you "
         "do not send keep the agent's value. Memory is a capability: send "
         "memory with activation always and a namespace, or never to run "
-        "without memory. The result is frozen on the thread."
+        "without memory."
     ),
     ("ChatOptions", "capabilities"): (
         "Not accepted on a follow-up: the request returns 422. The thread's "
-        "capabilities were frozen when it started. Use message.scope to "
+        "capabilities are set when it starts. Use message.scope to "
         "narrow one message, or start a new thread."
     ),
     ("HumanMessage", "scope"): (
@@ -904,7 +906,10 @@ FIELD_COPY = {
     ),
     ("StartChat", "name"): "Optional name for the new thread.",
     ("StartChat", "project_id"): "Optional project to file the thread under.",
-    ("ChatOptions", "agent_id"): "Agent that answers this message.",
+    ("ChatOptions", "agent_id"): (
+        "Agent that answers from this message on. Leave it out to keep the "
+        "thread's agent."
+    ),
     ("ThreadUpdate", "name"): "New thread name. Omit it to leave the name unchanged.",
     ("ThreadUpdate", "starred"): "Whether the thread is starred.",
     ("ThreadUpdate", "project_id"): "Project to file the thread under.",

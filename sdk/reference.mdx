@@ -39,7 +39,7 @@ resolution order.
 | Method   | Signature | Returns |
 | -------- | --------- | ------- |
 | `start`  | `start(*, agent_id, message, name=None, file_ids=None, thread_capabilities=None, message_scope=None, max_steps=SERVER_DEFAULT, text_deltas=False)` | `StartedChat` |
-| `send`   | `send(thread_id, *, message, agent_id, file_ids=None, message_scope=None, max_steps=SERVER_DEFAULT, text_deltas=False)` | `AssistantRun` |
+| `send`   | `send(thread_id, *, message, agent_id=None, file_ids=None, message_scope=None, max_steps=SERVER_DEFAULT, text_deltas=False)` | `AssistantRun` |
 | `stream` | `stream(message_id, *, last_event_id=None, text_deltas=False)` | `AssistantRun` (no I/O until consumed) |
 | `cancel` | `cancel(message_id)` | `Message` (`status` becomes `cancelled`) |
 | `export` | `export(message_id, *, format)` | `bytes` (raw file content) |
@@ -50,6 +50,9 @@ resolution order.
   `thread_capabilities` is optional and only accepted here. Passing it to `send`
   is a `TypeError`. `message_scope` is accepted by both. See
   [Capabilities](#capabilities).
+- `agent_id` is required on `start` and optional on `send`. Left out, or `None`,
+  the thread goes on with its agent. See
+  [The agent of a follow-up](/guides/capabilities#the-agent-of-a-follow-up).
 - `max_steps` caps the tool rounds of one message. See
   [`max_steps`](#max_steps) below and [Limiting agent steps](/guides/max-steps).
 - `send` returns an `AssistantRun` with no `.thread`. You hold the `thread_id`, and
@@ -478,7 +481,7 @@ for message in thread.messages:
     if message.live:
         await client.chat.stream(message.id).result()  # drains it, or cancel it
 
-reply = await client.chat.send(thread_id, agent_id=AGENT_ID, message="Next question")
+reply = await client.chat.send(thread_id, message="Next question")
 ```
 
 `thread.live` is `True` while any message is pending. A 400 from `chat.send`
@@ -662,7 +665,7 @@ from cominty_sdk import (
 
 | Argument | On | Type | Lasts |
 | -------- | -- | ---- | ----- |
-| `thread_capabilities` | `chat.start` only | `AgentCapabilities` | The whole thread. Frozen at start. |
+| `thread_capabilities` | `chat.start` only | `AgentCapabilities` | The thread, until [another agent](/guides/capabilities#the-agent-of-a-follow-up) takes it over |
 | `message_scope` | `chat.start` and `chat.send` | `MessageScope` | One message |
 
 ### `AgentCapabilities`
@@ -720,8 +723,8 @@ non-empty list.
 memory bag. The `namespace` is required and is 1 to 128 characters.
 `MemoryCapability(activation="never")` runs the thread without memory and takes
 no namespace. Without a `memory` entry, the thread uses the agent's namespace, or
-runs without memory if the agent has none. The bag is frozen for the thread: a
-follow-up cannot change it. See [Memory namespaces](/guides/memory-namespaces).
+runs without memory if the agent has none. The thread keeps the bag until
+another agent takes it over. See [Memory namespaces](/guides/memory-namespaces).
 
 ### Errors
 

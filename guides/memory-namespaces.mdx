@@ -186,8 +186,10 @@ key a file by `(namespace, path)`. There is no pagination or sort option.
 
 A thread only uses memory if it is attached to a namespace when it starts.
 Memory is a [capability](/guides/capabilities): pass a `memory` entry in the
-thread's capabilities on the start request. The value is frozen for the whole
-life of the thread. Follow-up messages do not accept it.
+thread's capabilities on the start request. Follow-up messages do not accept it.
+The thread keeps its namespace until
+[another agent](/guides/capabilities#the-agent-of-a-follow-up) takes it over: it
+then uses the memory of that agent.
 
 ```mermaid
 flowchart TD
@@ -197,7 +199,7 @@ flowchart TD
   sent -->|"no"| agentNs{"Agent has a namespace on the platform?"}
   agentNs -->|"yes"| bound
   agentNs -->|"no"| off
-  bound --> send["Follow-up messages"]
+  bound --> send["Follow-up messages, same agent"]
   off --> send
   send --> same["Same memory as at start"]
 ```
@@ -216,8 +218,8 @@ flowchart TD
     )
     print(await run.text())  # read the reply before sending the next message
 
-    # Same thread, same namespace. Do not pass thread_capabilities.
-    await client.chat.send(run.thread.id, agent_id="agt_1", message="Again, shorter.")
+    # Same thread, same agent, same namespace. Do not pass thread_capabilities.
+    await client.chat.send(run.thread.id, message="Again, shorter.")
     ```
   </Tab>
   <Tab title="JavaScript SDK">
@@ -231,8 +233,8 @@ flowchart TD
     })
     console.log(await run.text()) // read the reply before sending the next message
 
-    // Same thread, same namespace. Do not pass threadCapabilities.
-    await client.chat.send(run.thread.id, { agentId: 'agt_1', message: 'Again, shorter.' })
+    // Same thread, same agent, same namespace. Do not pass threadCapabilities.
+    await client.chat.send(run.thread.id, { message: 'Again, shorter.' })
     ```
   </Tab>
   <Tab title="HTTP">
