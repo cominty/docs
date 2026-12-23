@@ -880,10 +880,9 @@ id.
     )
     print(await run.text())
 
-    # The namespace is frozen for the thread: no need to repeat it.
+    # The thread keeps its agent and its namespace: no need to repeat them.
     follow_up = await client.chat.send(
         run.thread.id,
-        agent_id=AGENT_ID,
         message="What do you remember about this customer?",
     )
     print(await follow_up.text())
@@ -905,9 +904,8 @@ id.
     })
     console.log(await run.text())
 
-    // The namespace is frozen for the thread: no need to repeat it.
+    // The thread keeps its agent and its namespace: no need to repeat them.
     const followUp = await client.chat.send(run.thread.id, {
-        agentId: AGENT_ID,
         message: 'What do you remember about this customer?',
     })
     console.log(await followUp.text())
@@ -964,7 +962,9 @@ preference to a file in the `customer-acme` namespace, and reads it back on the
 next message. A thread started for another customer uses a different namespace,
 so it cannot see this file. With `never`, the agent has no memory
 tools and writes nothing, even if the agent normally has a namespace. A
-follow-up cannot change the namespace: start a new thread to use another one.
+follow-up takes no namespace: start a new thread to use another one. Passing
+another agent on a follow-up moves the thread to the memory of
+[that agent](/guides/capabilities#the-agent-of-a-follow-up).
 
 Read what the agent stored with [`client.memory`](/guides/memory-namespaces).
 

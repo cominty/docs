@@ -11,7 +11,7 @@ your code, without creating a new agent each time.
 You control them at three levels:
 
 - The **agent** saves default capabilities on the platform.
-- The **thread capabilities** set what the thread has. They are frozen when the
+- The **thread capabilities** set what the thread has. You pass them when the
   thread starts.
 - The **message scope** focuses one message. It turns a capability on or off,
   or narrows what it can reach, for that message only.
@@ -59,7 +59,7 @@ narrowest.
 
 ```mermaid
 flowchart TD
-  agent["Agent: capabilities saved on the platform"] --> thread["Thread: thread capabilities, frozen at start"]
+  agent["Agent: capabilities saved on the platform"] --> thread["Thread: thread capabilities, set at start"]
   thread --> message["Message: message scope, one message only"]
   message --> run["What the agent can use for this message"]
 ```
@@ -67,7 +67,7 @@ flowchart TD
 | Layer | Where you set it | Lasts | Can do |
 | ----- | ---------------- | ----- | ------ |
 | Agent | [platform.cominty.ai](https://platform.cominty.ai), **Agents** page, or `agents.create` with an API key ([Custom agents](/guides/custom-agents)) | Until you edit the agent | Define the defaults |
-| Thread | The thread capabilities, on `chat.start` | The whole thread | Override the agent, capability by capability |
+| Thread | The thread capabilities, on `chat.start` | The thread, until [another agent](#the-agent-of-a-follow-up) takes it over | Override the agent, capability by capability |
 | Message | The message scope, on `chat.start` and `chat.send` | One message | Turn off, turn on, or narrow. Never widen |
 
 <Note>
@@ -105,7 +105,7 @@ an error that says so.
 | Answers | Which tools does this thread have? | What should this message focus on? |
 | Effect | Installs a capability, or removes it with `never` | Switches an installed capability on or off, or narrows its filter |
 | What the agent sees | The tools and their instructions | The same tools, plus a note before your message that says what is on for this message |
-| Lasts | The whole thread | One message |
+| Lasts | The thread, until [another agent](#the-agent-of-a-follow-up) takes it over | One message |
 
 Use a scope to focus the agent on one task: only the web, only your documents,
 one or a few sources, or a few documents.
@@ -234,7 +234,6 @@ on this message. Each scope has a required `enabled`.
 
     reply = await client.chat.send(
         run.thread.id,
-        agent_id=AGENT_ID,
         message="Answer from what you already know.",
         message_scope=MessageScope(web=WebScope(enabled=False)),
     )
@@ -243,7 +242,6 @@ on this message. Each scope has a required `enabled`.
   <Tab title="JavaScript SDK">
     ```ts
     const reply = await client.chat.send(run.thread.id, {
-        agentId: AGENT_ID,
         message: 'Answer from what you already know.',
         messageScope: { web: { enabled: false } },
     })
@@ -259,7 +257,7 @@ on this message. Each scope has a required `enabled`.
           "content": "Answer from what you already know.",
           "scope": {"web": {"enabled": false}}
         },
-        "options": {"agent_id": "'"$AGENT_ID"'"}
+        "options": {}
       }'
     ```
   </Tab>
@@ -619,6 +617,60 @@ want, and the thread uses that list.
   callers who can start a chat with it.
 </Warning>
 
+## The agent of a follow-up
+
+The agent id is required to start a thread, and optional on a follow-up.
+
+| Agent id on the follow-up | Who answers | Capabilities and memory of the thread |
+| ------------------------- | ----------- | ------------------------------------- |
+| Left out | The thread's agent | Stay as they are |
+| The thread's own agent | The same agent | Stay as they are |
+| Another agent | That agent, from this message on | Become the current ones of that agent |
+
+<Tabs>
+  <Tab title="Python SDK">
+    ```python
+    # The thread goes on with its agent.
+    reply = await client.chat.send(run.thread.id, message="Go on.")
+    print(await reply.text())
+
+    # Another agent takes the thread over.
+    reply = await client.chat.send(
+        run.thread.id,
+        agent_id=OTHER_AGENT_ID,
+        message="Review the answer above.",
+    )
+    ```
+  </Tab>
+  <Tab title="JavaScript SDK">
+    ```ts
+    // The thread goes on with its agent.
+    let reply = await client.chat.send(run.thread.id, { message: 'Go on.' })
+    console.log(await reply.text())
+
+    // Another agent takes the thread over.
+    reply = await client.chat.send(run.thread.id, {
+        agentId: OTHER_AGENT_ID,
+        message: 'Review the answer above.',
+    })
+    ```
+  </Tab>
+  <Tab title="HTTP">
+    ```bash
+    # The thread goes on with its agent.
+    curl -X POST "https://ds.cominty.com/chat/$THREAD_ID" \
+      -H "x-cominty-token: $COMINTY_API_KEY" \
+      -H "Content-Type: application/json" \
+      -d '{"message": {"content": "Go on."}, "options": {}}'
+    ```
+  </Tab>
+</Tabs>
+
+When another agent takes the thread over, the thread capabilities you passed at
+the start no longer apply, and neither does their memory namespace. Going back to
+the first agent does not restore them. Leave the agent id out unless you want to
+change agent.
+
 ## Memory
 
 Memory is a capability like the others. It decides which memory namespace the
@@ -655,7 +707,8 @@ thread reads and writes.
   It takes no namespace.
 - Without a `memory` entry, the thread uses the agent's namespace. If the agent
   has none, the thread runs without memory.
-- The namespace is frozen for the thread. A follow-up cannot change it.
+- The thread keeps its namespace until
+  [another agent](#the-agent-of-a-follow-up) takes it over.
 
 See [Memory namespaces](/guides/memory-namespaces) for the files themselves.
 
@@ -663,10 +716,12 @@ See [Memory namespaces](/guides/memory-namespaces) for the files themselves.
 
 - **The thread's capabilities are not returned.** No endpoint tells you what a
   thread was started with. Keep what you sent if you need to show it.
-- **Editing an agent does not change existing threads.** A thread keeps the
-  capabilities it started with. Start a new thread to pick up the change.
-- **A follow-up cannot change the agent's capabilities.** Changing the agent id on
-  `chat.send` does not change the thread's capabilities either.
+- **With an API key or in the Platform Playground, editing an agent does not
+  change existing threads.** A thread keeps its capabilities. Start a new thread
+  to pick up the change. In a Portal conversation, an edit applies from the next
+  message.
+- **Another agent on a follow-up brings its own capabilities.** They replace the
+  thread's. See [The agent of a follow-up](#the-agent-of-a-follow-up).
 - **A message can only narrow.** Widening a filter, or targeting a capability
   the thread does not have, returns a 422.
 
